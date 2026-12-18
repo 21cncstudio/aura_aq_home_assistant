@@ -1,16 +1,43 @@
 # Aura AQ for Home Assistant
 
-I wanted to see my Home Assistant lights and switches on the screen of my [Aura AQ Hub](https://aura-aq.com/products/aura-hub). Once I had them there, I thought, why not bring a little piece of the Hub to my Home Assistant dashboard too?
+I wanted to make it as easy as possible for you to connect your [Aura AQ Hub](https://aura-aq.com/products/aura-hub) to Home Assistant.
 
-**The integration and dashboard cards are still in development.** I’m testing Aura Ring, Aura Room and Aura Weather. **More cards and features are coming**, and I’d love to hear what you’d put on your dashboard.
+Say you want to turn off the living room light from the Hub. You’ve already paired it with Home Assistant and told it which room it’s in. Why would I ask you to do that all over again? :)
+
+So I built a wizard to walk you through the connection. You pair the Hub once and pick the devices you want on its screen. The Hub uses your Home Assistant areas, so the light is already in the right room.
+
+**The integration and dashboard cards are still in development.** More cards and features are coming.
+
+I plan to open-source both the integration and the cards here. There’s no public download yet. The Aura Link server code will stay private.
+
+## How do I connect the Hub?
+
+Here’s how it works in the version I’m testing. **The connection is local and doesn’t require an Aura Link subscription.**
+
+1. In Home Assistant, open the **Aura AQ** integration. The wizard can use your existing MQTT broker or help you install Mosquitto on Home Assistant OS if you don’t have a broker yet.
+2. The integration looks for your Hub on the local network. You can also enter its local address. The wizard shows you how to set up a separate MQTT login for the Hub.
+3. Open **Settings → MQTT → Connect Home Assistant** on the Hub. Enter the eight-digit code in Home Assistant, then approve the broker connection on the Hub’s screen.
+4. Choose what you want to see on the Hub and which lights and switches you want to control from its screen. In this preview you can select up to 16 lights, switches, sensors or binary sensors in total.
+
+![The Hub’s living room screen showing a pendant light at 60% brightness, an open patio door and a plug that needs control enabled in Home Assistant.](assets/hub-living-room.png)
+
+Take a look at **Media socket**. I can see that it’s on. To switch it off from the Hub, I first have to allow control of that socket in Home Assistant. I can leave the other switches in the room just as they are.
+
+You can move a device to another room on the Hub later. A leak alert from Home Assistant also shows up in the Hub’s event log.
+
+If Home Assistant restarts, the devices you added through it show as unavailable on the Hub until it comes back. Devices paired directly with the Hub’s optional Zigbee coordinator keep working.
+
+The connection works in the other direction too. The Hub can send Aura readings to Home Assistant over MQTT. I’ve also paired a SONOFF S60ZBTPG plug directly with the Hub and switched it off and back on from Home Assistant.
+
+## What about my Home Assistant dashboard?
+
+Once I had my Home Assistant lights and switches on the Hub, I thought, why not bring a little piece of the Hub to my dashboard too?
+
+So I made **Aura Ring**. You can add the whole ring to your dashboard as a single card. Here it is alongside the other two cards I’m testing, **Aura Room** and **Aura Weather**.
 
 ![Home Assistant dashboard with Aura Ring on the left, four room cards and a compact weather card in the middle, and the bedroom’s six-hour CO₂ graph on the right.](assets/aura-dashboard.png)
 
-*Here’s what I’m testing. The readings in these screenshots are examples.*
-
-I plan to open-source the integration and the cards here. There’s no public download yet. The Aura Link server code will stay private.
-
-If you already have an [Aura AQ running the original firmware](https://github.com/21cncstudio/project_aura), you can keep using its MQTT sensors in Home Assistant today.
+*The readings in these screenshots are examples.*
 
 ## Two rooms are yellow. What’s going on?
 
@@ -32,32 +59,11 @@ See the little weather strip above the rooms? Here’s the full version of **Aur
 
 For this card, the Hub gets the weather and outdoor air quality from [Aura Link](https://link.aura-aq.com/demo). The full view also shows the Hub’s advice on when to air out the room. These outdoor updates need an internet connection and an Aura Link subscription.
 
-## What can I put on the Hub?
-
-If your lights, plugs and sensors are already in Home Assistant, leave them there. In the integration, you choose which ones to show on the Hub and which lights and switches you want to control from its screen.
-
-![The Hub’s living room screen showing a pendant light at 60% brightness, an open patio door and a plug that needs control enabled in Home Assistant.](assets/hub-living-room.png)
-
-Take a look at **Media socket**. I can see that it’s on. To switch it off from the Hub, I first have to allow control of that socket in Home Assistant. I can leave the other switches in the room just as they are.
-
-The Hub uses your Home Assistant areas to group devices into rooms. You can move a device to another room on the Hub later. A leak alert from Home Assistant also shows up in the Hub’s event log.
-
-## How do they connect?
-
-Here’s how pairing works in the version I’m testing.
-
-1. In Home Assistant, the **Aura AQ** integration looks for the Hub on the local network. You can also enter the Hub’s local address.
-2. The setup wizard uses your MQTT broker. On Home Assistant OS, it can help you install Mosquitto if you don’t have a broker yet.
-3. Open **Settings → MQTT → Connect Home Assistant** on the Hub. Enter the eight-digit code in Home Assistant, then approve the broker connection on the Hub’s screen.
-4. Choose the Home Assistant entities you want on the Hub. The current preview lets you select up to 16 lights, switches, sensors or binary sensors in total.
-
-This connection works locally without Aura Link. If Home Assistant restarts, the devices you added through it show as unavailable on the Hub until it comes back. Devices paired directly with the Hub’s optional Zigbee coordinator keep working.
-
-The connection works in the other direction too. The Hub can send Aura readings to Home Assistant over MQTT. I’ve also paired a SONOFF S60ZBTPG plug directly with the Hub and switched it off and back on from Home Assistant.
-
 ## What if I already use MQTT with my Aura?
 
-Keep your setup. If the Aura publishes directly to your MQTT broker, Home Assistant can still receive its readings with the Hub switched off. In the version I’m testing, Aura Room can keep showing those live readings while the Hub is offline.
+If you already have an [Aura AQ running the original firmware](https://github.com/21cncstudio/project_aura), you can keep using its MQTT sensors in Home Assistant today.
+
+If the Aura publishes directly to your MQTT broker, Home Assistant can still receive its readings with the Hub switched off. In the version I’m testing, Aura Room can keep showing those live readings while the Hub is offline.
 
 ## Which card should I make next?
 
