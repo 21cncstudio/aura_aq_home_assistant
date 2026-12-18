@@ -1,0 +1,8 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Aura AQ Discord
+    url: https://aura-aq.com/discord
+    about: Ask about your setup or show us your dashboard.
+  - name: Original Aura AQ firmware (1.x)
+    url: https://github.com/21cncstudio/project_aura/issues
+    about: Report a problem with the original monitor firmware or its direct MQTT connection.
