@@ -35,7 +35,7 @@ BINARY_CLASSES = CONTACT_CLASSES + ("motion", "occupancy", "presence", "moisture
 LIMITS = {
     "manifest": 256, "page": 1024, "state": 256, "contact": 256,
     "contact_ack": 256, "sync": 256, "session": 256, "heartbeat": 256,
-    "command": 512, "result": 512, "revoked": 256,
+    "command": 512, "result": 512, "revoked": 256, "rooms": 1024, "rooms_result": 1024,
 }
 STATIC_TOPICS = {
     ("to-hub", "catalog/manifest"): "manifest",
@@ -46,6 +46,8 @@ STATIC_TOPICS = {
     ("to-hub", "heartbeat"): "heartbeat",
     ("to-ha", "command"): "command",
     ("to-hub", "result"): "result",
+    ("to-hub", "rooms"): "rooms",
+    ("to-ha", "rooms-result"): "rooms_result",
 }
 RETAINED = {"manifest", "page", "state", "revoked"}
 PAGE_KEYS = {f"{index:02d}": index for index in range(MAX_PAGES)}
@@ -315,6 +317,23 @@ def _result(obj):
         _require("why" not in obj and "obs" not in obj)
 
 
+def _rooms(obj):
+    _fields(obj, ("q", "rooms"), envelope=True)
+    rooms = obj["rooms"]
+    _require(_is_hex(obj["q"]) and isinstance(rooms, list) and len(rooms) <= 8)
+    for room in rooms:
+        # A new room brings its icon. A renamed one travels alone with its old name.
+        _require(isinstance(room, dict) and "n" in room and len(room) == 2)
+        _require(_text(room["n"], 47))
+        _require(_text(room["i"], 19) if "i" in room else len(rooms) == 1 and _text(room.get("o"), 47))
+
+
+def _rooms_result(obj):
+    _fields(obj, ("q", "status", "rooms"), envelope=True)
+    _require(_is_hex(obj["q"]) and obj["status"] in ("saved", "full", "busy", "failed"))
+    _require(isinstance(obj["rooms"], list) and all(_text(name, 47) for name in obj["rooms"]))
+
+
 def _body(raw, kind, suffix):
     try:
         document = raw.decode("utf-8")
@@ -350,6 +369,10 @@ def _body(raw, kind, suffix):
         _command(obj)
     elif kind == "result":
         _result(obj)
+    elif kind == "rooms":
+        _rooms(obj)
+    elif kind == "rooms_result":
+        _rooms_result(obj)
     elif kind == "session":
         _fields(obj, ("nonce", "r", "h"), envelope=True)
         _require(_is_hex(obj["nonce"]) and _uint(obj["r"], low=1) and _is_b64(obj["h"]))

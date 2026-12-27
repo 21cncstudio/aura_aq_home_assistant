@@ -167,6 +167,8 @@ function observedRoomValues(hass, aura) {
   return values;
 }
 
+// How soon to ask again while the Hub's entry is loading or not set up yet.
+const RETRY_MS = 3000;
 const feeds = new WeakMap();
 export function cardsFeed(connection) {
   if (!feeds.has(connection)) feeds.set(connection, new CardsFeed(connection));
@@ -180,6 +182,7 @@ class CardsFeed {
   state = { status: "loading", data: null };
   choices = [];
   subscription = null;
+  retry = null;
 
   constructor(connection) {
     this.connection = connection;
@@ -198,6 +201,7 @@ class CardsFeed {
       if (!this.listeners.delete(listener) || this.listeners.size) return;
       this.connection.removeEventListener("ready", this.ready);
       this.connection.removeEventListener("disconnected", this.disconnected);
+      clearTimeout(this.retry);
       this.state = { status: "loading", data: null };
       this.stop(this.subscription);
     };
@@ -216,6 +220,11 @@ class CardsFeed {
     this.history.clear();
     this.publish("disconnected");
   };
+
+  later() {
+    clearTimeout(this.retry);
+    if (this.listeners.size) this.retry = setTimeout(() => this.start(), RETRY_MS);
+  }
 
   start() {
     if (this.subscription || !this.listeners.size) return;
@@ -236,6 +245,11 @@ class CardsFeed {
         } else {
           this.publish("invalid");
         }
+        if (payload?.closed) {
+          // The entry was reloaded or removed while this socket stayed open.
+          session.closed = true;
+          this.stop(session);
+        }
       }, { type: "aura_aq/cards/subscribe" }, { resubscribe: false });
     });
     session.request.catch((error) => {
@@ -252,6 +266,7 @@ class CardsFeed {
         not_paired: "unconfigured", not_found: "unconfigured", unknown_command: "unconfigured",
       };
       this.publish(Object.hasOwn(status, error?.code) ? status[error.code] : "invalid", null);
+      this.later();
     });
   }
 
@@ -266,7 +281,8 @@ class CardsFeed {
     } finally {
       if (this.subscription === session) {
         this.subscription = null;
-        this.start();
+        if (session.closed) this.later();
+        else this.start();
       }
     }
   }

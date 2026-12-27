@@ -4,7 +4,7 @@ I wanted to make it as easy as possible for you to connect your [Aura AQ Hub](ht
 
 Say you want to turn off the living room light from the Hub. You’ve already paired it with Home Assistant and told it which room it’s in. Why would I ask you to do that all over again? :)
 
-So I built a wizard to walk you through the connection. You pair the Hub once and pick the devices you want on its screen. The Hub uses your Home Assistant areas, so the light is already in the right room.
+So I built a wizard to walk you through the connection. You pair the Hub once and pick the rooms and devices you want on its screen. The Hub takes your Home Assistant areas as its rooms, so the light is already in the right one.
 
 **The integration and the dashboard cards are here, and the code is open.** They’re still in testing, and more cards and features are coming. The Aura Link server code stays private.
 
@@ -32,9 +32,12 @@ Download `aura-aq-home-assistant.zip` from [Releases](https://github.com/21cncst
 
 **The connection is local and doesn’t require an Aura Link subscription.**
 
-1. In Home Assistant, open **Settings → Devices & services** and click **Add** on the Aura AQ Hub card. If you don’t see the card, choose **Add integration → Aura AQ** and type the Hub’s IP address. It’s on the Hub’s screen under **Settings → Network**.
+1. In Home Assistant, open **Settings → Devices & services** and click **Add** on the Aura AQ Hub card. If you don’t see the card, choose **Add integration → Aura AQ** and type the Hub’s IP address. It’s on the Hub’s screen under **Settings → Network**. If you’re setting up a new Hub, tap **Connect** when it asks about Home Assistant, and you’ll see the address right there.
 2. The Hub shows an eight-digit code. Type it in Home Assistant, including any zeros at the start.
-3. Click **Configure** and choose what you want to see on the Hub and which lights and switches you want to control from its screen. For now you can select up to 16 lights, switches, sensors or binary sensors in total.
+3. Choose the rooms you want on the Hub, up to eight. If a room already has a different name on the Hub, you can match the two, and the Hub takes the name from Home Assistant.
+4. Choose what you want to see on the Hub and which lights and switches you want to control from its screen. For now you can select up to 16 lights, switches, sensors or binary sensors in total.
+
+You can skip the devices and come back to them later. To add rooms or choose other devices, open **Aura AQ** in **Settings → Devices & services** and click the gear next to your Hub. To remove a room, use the Hub. Rooms need Hub firmware 0.16.0 or later.
 
 ![The Hub’s living room screen showing a pendant light at 60% brightness, an open patio door and a plug that needs control enabled in Home Assistant.](assets/hub-living-room.png)
 

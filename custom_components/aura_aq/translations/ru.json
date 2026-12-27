@@ -9,7 +9,7 @@
       },
       "find_hub": {
         "title": "Найдите адрес Aura AQ Hub",
-        "description": "1. На экране самого Hub откройте Settings, затем Network.\n2. Найдите строку, которая начинается с «IP». Адрес похож на 192.168.1.45.\n3. Введите его здесь.",
+        "description": "Во время настройки Hub показывает свой адрес на шаге Home Assistant. Позже его можно найти в Settings, затем Network, в строке, которая начинается с «IP».\n\nАдрес похож на 192.168.1.45. Введите его здесь.",
         "data": {
           "host": "IP-адрес Hub"
         }
@@ -65,9 +65,9 @@
       "already_configured": "This Hub is already connected. Use Reconfigure to send new MQTT settings.",
       "already_in_progress": "Настройка этого Hub уже выполняется.",
       "unique_id_mismatch": "По этому адресу отвечает другой Hub.",
-      "reconfigure_successful": "Hub переподключён.",
+      "reconfigure_successful": "Hub переподключён. Чтобы выбрать комнаты и устройства, откройте «Настроить».",
       "pairing_unsupported": "Update your Hub first.",
-      "first_run": "Finish setup on your Hub, then add it again.",
+      "first_run": "Hub ещё настраивается. Откройте на его экране шаг Home Assistant или закончите настройку, а потом добавьте Hub ещё раз.",
       "updating": "Wait for the Hub to finish updating, then try again.",
       "resetting": "Wait for the Hub to finish resetting and complete setup on its screen.",
       "pairing_busy": "The Hub is busy. Finish the current task on its screen and try again.",
@@ -89,29 +89,56 @@
     }
   },
   "options": {
+    "abort": {
+      "hub_offline": "Hub сейчас не подключён к Home Assistant. Включите его, подождите минуту и откройте это окно снова."
+    },
     "step": {
-      "init": {
-        "title": "Выберите устройства",
-        "description": "Choose which Home Assistant devices to show on your Hub. You can change this list later.",
+      "match_rooms": {
+        "title": "Сопоставьте комнаты",
+        "description": "На Hub уже есть эти комнаты. Выберите такую же комнату в Home Assistant, чтобы их не стало две. Hub возьмёт название из Home Assistant.\n\n{same}"
+      },
+      "rooms": {
+        "title": "Выберите комнаты",
+        "description": "Какие комнаты показать на Hub? Можно выбрать до {free}, потом добавить ещё. Убрать комнату можно на самом Hub.",
         "data": {
-          "import_entities": "Home Assistant → Hub: выбранные сущности",
-          "allow_control": "Разрешить управление выбранным светом и выключателями"
-        },
-        "data_description": {
-          "allow_control": "Выберите свет и выключатели, которыми хотите управлять с Hub. Перед включением управления проверьте, что делает каждый выключатель."
+          "rooms": "Комнаты"
+        }
+      },
+      "devices": {
+        "title": "Выберите устройства",
+        "description": "Свет, розетки и датчики из этих комнат. На Hub помещается до 16. Можно выбрать их потом.",
+        "data": {
+          "import_entities": "Устройства"
+        }
+      },
+      "controls": {
+        "title": "Что можно включать с Hub?",
+        "description": "Отметьте, что вы хотите включать и выключать с Hub. Не отмечайте то, что должно работать всегда, например розетку холодильника.",
+        "data": {
+          "allow_control": "Свет и розетки"
         }
       }
     },
     "error": {
-      "invalid_entities": "Выберите разные поддерживаемые сущности. Источники Hub и Aura исключены.",
-      "too_many_entities": "Выберите до 16 сущностей.",
-      "invalid_controls": "Управление можно разрешить только для поддерживаемого света и выключателей из выбранного списка."
+      "same_room_twice": "Две комнаты на Hub не могут быть одной комнатой в Home Assistant.",
+      "too_many_rooms": "На Hub есть место для {free}. Снимите лишние отметки.",
+      "rooms_not_saved": "Hub не сохранил комнаты. Проверьте, что он включён и на связи, и попробуйте ещё раз.",
+      "invalid_entities": "Одно из этих устройств больше недоступно. Выберите ещё раз.",
+      "too_many_entities": "Выберите до 16 устройств.",
+      "invalid_controls": "Одним из этих устройств нельзя управлять с Hub. Выберите ещё раз."
     }
   },
   "issues": {
     "pairing_changed": {
       "title": "Сопряжение на Aura AQ Hub изменилось",
       "description": "Hub сообщает об изменении пары. Откройте Устройства и службы → Aura AQ → Перенастроить и повторите сопряжение."
+    }
+  },
+  "selector": {
+    "hub_room": {
+      "options": {
+        "keep_separate": "Оставить отдельной"
+      }
     }
   }
 }

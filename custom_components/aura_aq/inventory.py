@@ -28,11 +28,15 @@ def _descendants(devices, roots):
         scope.update(children)
 
 
+def hub_devices(devices, hub_id):
+    """Return the IDs of the Hub and of everything connected to it."""
+    return _descendants(devices, {d.id for d in devices if ("mqtt", hub_id) in d.identifiers})
+
+
 def inventory(hass, hub_id):
     """Return eligible imports keyed by entity ID."""
     devices = list(dr.async_get(hass).devices)
-    hub_roots = {d.id for d in devices if ("mqtt", hub_id) in d.identifiers}
-    owned = _descendants(devices, hub_roots | {d.id for d in devices if _aura_device(d)})
+    owned = _descendants(devices, hub_devices(devices, hub_id) | {d.id for d in devices if _aura_device(d)})
     mqtt_source_ids = {
         identifier for device in devices if device.id in owned
         for domain, identifier in device.identifiers if domain == "mqtt"

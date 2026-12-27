@@ -11,7 +11,8 @@ from homeassistant.helpers import area_registry as ar, device_registry as dr
 
 from .const import ALLOW_CONTROL, MAX_IMPORTS
 from .inventory import controllable, inventory
-from .protocol import BINARY_CLASSES, CONTACT_CLASSES, HEX, MAX_INTEGER, SENSOR_UNITS
+from .protocol import BINARY_CLASSES, CONTACT_CLASSES, CONTROL_DOMAINS, HEX, MAX_INTEGER, SENSOR_UNITS
+from .rooms import hub_names
 
 
 def bounded_text(value, size=48):
@@ -23,6 +24,22 @@ def bounded_text(value, size=48):
 
 def wire_size(value):
     return len(json.dumps(value, ensure_ascii=False, separators=(",", ":")).encode())
+
+
+def _sensor(entity, attrs):
+    """Return the class and unit of an entity, and whether the Hub can show this reading."""
+    device_class = entity.device_class or attrs.get("device_class") or entity.original_device_class
+    unit = attrs.get("unit_of_measurement") or entity.unit_of_measurement
+    known = isinstance(device_class, str) and unit in SENSOR_UNITS.get(device_class, ())
+    return device_class, unit, known or not (device_class or unit)
+
+
+def shown(hass, entity):
+    """Tell whether the Hub can show this entity."""
+    if entity.domain in CONTROL_DOMAINS:
+        return controllable(hass, entity)
+    state = hass.states.get(entity.entity_id)
+    return entity.domain != "sensor" or _sensor(entity, state.attributes if state else {})[2]
 
 
 @dataclass(frozen=True)
@@ -67,7 +84,7 @@ def project(hass, hub_id, imports):
         return {}, Counter()
     eligible = inventory(hass, hub_id)
     registry = {entity.id: entity for entity in eligible.values()}
-    areas = ar.async_get(hass)
+    zones = hub_names(ar.async_get(hass).async_list_areas())
     devices = dr.async_get(hass)
     sources, reasons = {}, Counter()
     for registry_id, option in list(imports.items())[:MAX_IMPORTS]:
@@ -89,7 +106,6 @@ def project(hass, hub_id, imports):
         attrs = state.attributes if state else {}
         device = devices.async_get(entity.device_id) if entity.device_id else None
         area_id = entity.area_id or (device.area_id if device else None)
-        area = areas.async_get_area(area_id) if area_id else None
         name = bounded_text(entity.name or attrs.get("friendly_name") or entity.original_name or entity.entity_id)
         record = {"id": identifier, "k": kind, "n": name or kind, "c": 0}
         if safe_control and option.get(ALLOW_CONTROL) is True:
@@ -101,22 +117,20 @@ def project(hass, hub_id, imports):
                     record["c"] |= 2
             except (TypeError, ValueError):
                 pass
-        device_class = entity.device_class or attrs.get("device_class") or entity.original_device_class
-        unit = attrs.get("unit_of_measurement") or entity.unit_of_measurement
-        unsupported = False
+        device_class, unit, known = _sensor(entity, attrs)
+        unsupported = kind == "sensor" and not known
         if kind == "binary_sensor" and device_class in BINARY_CLASSES:
             record["d"] = device_class
-        if kind == "sensor" and (device_class or unit):
-            if isinstance(device_class, str) and unit in SENSOR_UNITS.get(device_class, ()):
-                record.update(d=device_class, u=unit)
-            else:
-                unsupported = True
-                reasons["unsupported_sensor"] += 1
-        if area and (zone := bounded_text(area.name)):
-            record["z"] = zone
+        if unsupported:
+            reasons["unsupported_sensor"] += 1
+        elif kind == "sensor" and device_class:
+            record.update(d=device_class, u=unit)
+        if area_id in zones:
+            record["z"] = zones[area_id]
+        # Without its room an alarm has no place on the Hub's ring, so the name gives way first.
+        while wire_size(record) > 192 and len(record["n"]) > 8:
+            record["n"] = record["n"][:-1]
         if wire_size(record) > 192:
             record.pop("z", None)
-        while wire_size(record) > 192:
-            record["n"] = record["n"][:-1]
         sources[identifier] = Source(entity.entity_id, record, entity.device_id, area_id, unsupported)
     return sources, reasons

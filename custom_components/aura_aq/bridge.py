@@ -25,6 +25,7 @@ HEARTBEAT = 30
 STALE = 90
 HANDOFF = DOMAIN + "_verified_bridge"
 STATE_INTERVAL = 0.125
+ROOMS_REPEAT = 1
 
 
 def offer_verified_bridge(hass, bridge):
@@ -94,6 +95,7 @@ class Bridge:
         self._next_status = self._next_state = self._generation = 0
         self.commands = Commands(self)
         self.cards = None
+        self._rooms_request = self._rooms_reply = None
 
     @property
     def epoch(self):
@@ -223,8 +225,9 @@ class Bridge:
         suffix = message.topic.removeprefix(self.root + "to-ha/")
         ack_prefix = "contact-ack/"
         command = suffix == "command"
-        if (self.connected and message.topic != suffix and len(message.payload) <= (512 if command else 256)
-                and (suffix in ("sync", "heartbeat", "revoked", "command")
+        limit = 512 if command else 1024 if suffix == "rooms-result" else 256
+        if (self.connected and message.topic != suffix and len(message.payload) <= limit
+                and (suffix in ("sync", "heartbeat", "revoked", "command", "rooms-result")
                      or (suffix.startswith(ack_prefix) and self.active
                          and suffix[len(ack_prefix):] in self.active.contacts))
                 and not self._inbox.full()):
@@ -357,6 +360,24 @@ class Bridge:
             await self._ack_catalog(frame, now)
         elif kind == "command":
             await self.commands.handle(frame, body, now, sample)
+        elif kind == "rooms_result":
+            # A busy Hub gets the same request again.
+            if frame["q"] == self._rooms_request and frame["status"] != "busy" and not self._rooms_reply.done():
+                self._rooms_reply.set_result((frame["status"], frame["rooms"]))
+
+    async def exchange_rooms(self, rooms=(), wait=10):
+        """Send rooms until the Hub answers with a status and its room names."""
+        self._rooms_request = request = new_id()
+        self._rooms_reply = reply = self.hass.loop.create_future()
+        deadline = self.hass.loop.time() + wait
+        while not reply.done() and self.hass.loop.time() < deadline:
+            if self.connected and self.epoch:
+                with suppress(HomeAssistantError, TimeoutError):
+                    await self._publish("rooms", self._frame(
+                        "rooms", "rooms", self.epoch, 1, q=request, rooms=list(rooms),
+                    ))
+            await asyncio.wait((reply,), timeout=ROOMS_REPEAT)
+        return reply.result() if reply.done() else None
 
     async def _ack_catalog(self, frame, now):
         promoted = None

@@ -1,17 +1,20 @@
 """Connect a discovered or manually selected Hub using its display code."""
 
 import asyncio
+from collections import Counter
+
 from homeassistant import config_entries
 from homeassistant.const import CONF_HOST
 from homeassistant.core import callback
+from homeassistant.data_entry_flow import FlowResultType
 from homeassistant.exceptions import HomeAssistantError
-from homeassistant.helpers import selector
+from homeassistant.helpers import area_registry as ar, device_registry as dr, entity_registry as er, selector
 import voluptuous as vol
 
 from . import pairing
 from .bridge import Bridge, offer_verified_bridge
-from .const import ALLOW_CONTROL, DOMAIN, HUB_ID, IMPORTS, MAX_IMPORTS
-from .inventory import controllable, inventory
+from .const import ALLOW_CONTROL, DOMAIN, HUB_ID, IMPORTS, KNOWN_AREAS, MAX_IMPORTS, ROOMS
+from .inventory import controllable, hub_devices, inventory
 from .onboarding import (
     OnboardingError,
     broker_defaults,
@@ -21,7 +24,12 @@ from .onboarding import (
     local_broker,
 )
 from .pairing import PIN, Pair, PairingError, provision
+from .projection import shown
 from .protocol import new_id
+from .rooms import MAX_ROOMS, alike, hub_names, room_icon
+
+MAX_CHECKBOXES = 30
+SEPARATE = "keep_separate"
 
 
 class AuraConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
@@ -38,6 +46,7 @@ class AuraConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
         self._verified_bridge = None
         self._pair_error = None
         self._pair_action = "pair_connecting"
+        self._known_areas = None
 
     async def _set_identity(self, identity):
         self._hub_id, self._host = identity
@@ -186,6 +195,8 @@ class AuraConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
     async def _run_pairing(self, code):
         bridge = Bridge(self.hass, self._pair, self._host, self._hub_id)
         verified = False
+        # Again after a wrong code: the owner may have added areas since.
+        self._known_areas = [area.id for area in ar.async_get(self.hass).async_list_areas()]
         try:
             await bridge.start()
             await provision(self.hass, self._host, self._hub_id, code, self._broker, self._pair, self._progress)
@@ -229,6 +240,15 @@ class AuraConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
         self._abort_if_unique_id_configured()
         return self.async_create_entry(title="Aura AQ Hub", data=data, options={IMPORTS: {}})
 
+    async def async_on_create_entry(self, result):
+        """Go on to the rooms and devices in the same window."""
+        flow = await self.hass.config_entries.options.async_init(
+            result["result"].entry_id, data={KNOWN_AREAS: self._known_areas},
+        )
+        if flow["type"] is FlowResultType.FORM:
+            result["next_flow"] = (config_entries.FlowType.OPTIONS_FLOW, flow["flow_id"])
+        return result
+
     @callback
     def async_remove(self):
         if self._verified_bridge:
@@ -250,54 +270,252 @@ def _valid_list(values, allowed, maximum):
     )
 
 
+def _count(number, word):
+    return f"{number} {word}" if number == 1 else f"{number} {word}s"
+
+
+def _checkboxes(options):
+    return selector.SelectSelector(selector.SelectSelectorConfig(
+        options=options, multiple=True, mode=selector.SelectSelectorMode.LIST,
+    ))
+
+
 class AuraOptionsFlow(config_entries.OptionsFlow):
-    """Store registry IDs and opt-in controls without activating MQTT traffic."""
+    """Bring rooms to the Hub, then store registry IDs and opt-in controls."""
+
+    def __init__(self):
+        self._known_areas = None  # Only right after pairing.
+        self._hub_rooms = None  # Without an answer the steps about rooms are skipped.
+        self._imports = []
 
     async def async_step_init(self, user_input=None):
-        eligible = inventory(self.hass, self.config_entry.data[HUB_ID])
-        controls = {key for key, entity in eligible.items() if controllable(self.hass, entity)}
-        saved = self.config_entry.options
-        previous = saved.get(IMPORTS, {})
+        self._known_areas = (user_input or {}).get(KNOWN_AREAS)
+        await self._exchange(wait=3)
+        bridge = getattr(self.config_entry, "runtime_data", None)
+        if self._hub_rooms is None and not (bridge and bridge.connected and bridge.epoch):
+            return self.async_abort(reason="hub_offline")
+        return await self.async_step_match_rooms()
+
+    async def _exchange(self, rooms=(), **kwargs):
+        """Keep the Hub's room names and return whether it has these rooms now."""
+        bridge = getattr(self.config_entry, "runtime_data", None)
+        reply = await bridge.exchange_rooms(rooms, **kwargs) if bridge else None
+        if reply is None:
+            return False
+        status, self._hub_rooms = reply
+        names = {name.casefold() for name in self._hub_rooms}
+        return status == "saved" and all(room["n"].casefold() in names for room in rooms)
+
+    def _names(self):
+        """Return the names of this home's areas on the Hub."""
+        # The Hub's own devices may have added areas during pairing.
+        return hub_names(area for area in ar.async_get(self.hass).async_list_areas()
+                         if self._known_areas is None or area.id in self._known_areas)
+
+    def _new_areas(self):
+        rooms = {name.casefold() for name in self._hub_rooms or ()}
+        areas = ar.async_get(self.hass)
+        names = self._names()
+        return {area.id: area for area in areas.async_list_areas()
+                if area.id in names and names[area.id].casefold() not in rooms}
+
+    def _free(self):
+        return MAX_ROOMS - len(self._hub_rooms or ())
+
+    def _drop_copy(self, room, area_id):
+        """Remove the area that only the Hub's devices added for this room during pairing."""
+        areas, devices = ar.async_get(self.hass), dr.async_get(self.hass)
+        copy = areas.async_get_area_by_name(room)
+        if self._known_areas is None or copy is None or copy.id in self._known_areas:
+            return
+        if copy.aliases or copy.floor_id or copy.icon or copy.labels or copy.picture:
+            return  # Someone set this area up.
+        inside = dr.async_entries_for_area(devices, copy.id)
+        own = hub_devices(list(devices.devices), self.config_entry.data[HUB_ID])
+        if (not inside or any(device.id not in own for device in inside)
+                or er.async_entries_for_area(er.async_get(self.hass), copy.id)):
+            return
+        for device in inside:
+            devices.async_update_device(device.id, area_id=area_id)
+        areas.async_delete(copy.id)
+
+    async def async_step_match_rooms(self, user_input=None):
+        """Give a room the same name on both sides."""
+        errors = {}
+        if user_input is not None:
+            chosen = {room: area_id for room, area_id in user_input.items() if area_id != SEPARATE}
+            if len(set(chosen.values())) < len(chosen):
+                errors["base"] = "same_room_twice"
+            for room, area_id in () if errors else chosen.items():
+                name = self._names().get(area_id)
+                if name is None or not await self._exchange([{"n": name, "o": room}]):
+                    errors["base"] = "rooms_not_saved"
+                    break
+                self._drop_copy(room, area_id)
+            if not errors:
+                return await self.async_step_rooms()
+        names, new = self._names(), self._new_areas()
+        areas = {name.casefold(): key for key, name in names.items()}
+        unmatched = []
+        for name in self._hub_rooms or ():
+            area_id = areas.get(name.casefold())
+            # The Hub may have both Hall and HALL: the exact name wins.
+            if area_id and (names[area_id] == name or names[area_id] not in self._hub_rooms):
+                self._drop_copy(name, area_id)
+            else:
+                unmatched.append(name)
+        if not unmatched or not new:
+            return await self.async_step_rooms()
+        options = [{"value": SEPARATE, "label": "Keep separate"},
+                   *({"value": area.id, "label": area.name} for area in new.values())]
+        guesses = {}
+        for name in unmatched:
+            guess = next((a.id for a in new.values() if alike(name, a.name) and a.id not in guesses.values()), None)
+            guesses[name] = guess or SEPARATE
+        same = [name for name in self._hub_rooms if name not in unmatched]
+        return self.async_show_form(
+            step_id="match_rooms", errors=errors,
+            data_schema=self.add_suggested_values_to_schema(vol.Schema({
+                vol.Optional(name, default=SEPARATE): selector.SelectSelector(selector.SelectSelectorConfig(
+                    options=options, mode=selector.SelectSelectorMode.DROPDOWN, translation_key="hub_room",
+                )) for name in unmatched
+            }), {**guesses, **{k: v for k, v in (user_input or {}).items() if k in guesses}}),
+            description_placeholders={
+                "same": f"Already the same in both places: {', '.join(same)}." if same else "",
+            },
+        )
+
+    async def async_step_rooms(self, user_input=None):
+        """Add areas to the Hub while it has space."""
+        areas, names = self._new_areas(), self._names()
+        errors = {}
+        if self._hub_rooms is None or not areas or self._free() < 1:
+            return await self.async_step_devices()
+        if user_input is not None:
+            picked = [area_id for area_id in user_input[ROOMS] if area_id in areas]
+            if len(picked) <= self._free():
+                if not picked or await self._exchange(
+                    [{"n": names[area_id], "i": room_icon(areas[area_id])} for area_id in picked]
+                ):
+                    return await self.async_step_devices()
+                # The Hub may have got rooms of its own meanwhile.
+                areas = self._new_areas()
+                picked = [area_id for area_id in picked if area_id in areas]
+                errors["base"] = "rooms_not_saved"
+            if len(picked) > self._free():
+                errors = {ROOMS: "too_many_rooms"}
+            user_input = {ROOMS: picked}
+        free = self._free()
+        devices = {}
+        for entity in self._offered().values():
+            devices.setdefault(self._area_id(entity), set()).add(entity.device_id or entity.id)
+        # A new Hub starts with the rooms that have something in them.
+        likely = [] if self._hub_rooms else sorted(areas, key=lambda area_id: area_id not in devices)[:free]
+        return self.async_show_form(
+            step_id="rooms", errors=errors,
+            data_schema=self.add_suggested_values_to_schema(vol.Schema({
+                vol.Optional(ROOMS, default=[]): _checkboxes([{
+                    "value": area_id, "label": " · ".join(
+                        (area.name, *([_count(len(devices[area_id]), "device")] if area_id in devices else ()))
+                    ),
+                } for area_id, area in areas.items()]),
+            }), user_input or {ROOMS: likely}),
+            description_placeholders={"free": str(free)},
+        )
+
+    def _offered(self):
+        """Return what makes sense on the Hub and everything that is already there."""
+        previous = self.config_entry.options.get(IMPORTS, {})
+        devices = dr.async_get(self.hass)
+
+        def useful(entity):
+            device = devices.async_get(entity.device_id) if entity.device_id else None
+            # Services such as Sun and Backup are not in any room.
+            service = device and device.entry_type is dr.DeviceEntryType.SERVICE and not self._area_id(entity)
+            return not (entity.entity_category or entity.hidden_by or service) and shown(self.hass, entity)
+
+        return {key: entity for key, entity in inventory(self.hass, self.config_entry.data[HUB_ID]).items()
+                if entity.id in previous or useful(entity)}
+
+    def _area_id(self, entity):
+        device = dr.async_get(self.hass).async_get(entity.device_id) if entity.device_id else None
+        return entity.area_id or (device.area_id if device else None)
+
+    def _labels(self, entities):
+        """Name each device with its room, like the Hub does."""
+        areas = ar.async_get(self.hass)
+        options = []
+        for entity_id, entity in entities.items():
+            state = self.hass.states.get(entity_id)
+            area_id = self._area_id(entity)
+            area = areas.async_get_area(area_id) if area_id else None
+            name = state.name if state else entity.name or entity.original_name or entity_id
+            options.append(((area.name if area else "~", name, entity_id), {
+                "value": entity_id, "label": f"{name} · {area.name}" if area else name,
+            }))
+        seen = Counter(option["label"] for _, option in options)
+        for _, option in options:
+            if seen[option["label"]] > 1:
+                option["label"] += f" · {option['value']}"
+        return _checkboxes([option for _, option in sorted(options, key=lambda item: item[0])])
+
+    async def async_step_devices(self, user_input=None):
+        """Choose what the Hub shows."""
+        eligible = self._offered()
+        previous = self.config_entry.options.get(IMPORTS, {})
+        imported = [key for key, entity in eligible.items() if entity.id in previous]
         errors = {}
         if user_input is not None:
             imports = user_input.get(IMPORTS, [])
-            allow = user_input.get(ALLOW_CONTROL, [])
             if isinstance(imports, list) and len(imports) > MAX_IMPORTS:
                 errors[IMPORTS] = "too_many_entities"
             elif not _valid_list(imports, eligible, MAX_IMPORTS):
                 errors[IMPORTS] = "invalid_entities"
-            if (
-                not _valid_list(allow, controls, MAX_IMPORTS)
-                or (IMPORTS not in errors and not set(allow) <= set(imports))
-            ):
-                errors[ALLOW_CONTROL] = "invalid_controls"
-            if not errors:
-                selected = {}
-                for entity_id in imports:
-                    registry_id = eligible[entity_id].id
-                    existing = previous.get(registry_id)
-                    selected[registry_id] = {
-                        "bridge_id": existing["bridge_id"] if existing else new_id(),
-                        ALLOW_CONTROL: entity_id in allow,
-                    }
-                return self.async_create_entry(title="", data={IMPORTS: selected})
-
-        imported = [key for key, entity in eligible.items() if entity.id in previous]
-        schema = vol.Schema({
-            vol.Optional(IMPORTS, default=[]): selector.EntitySelector(
-                selector.EntitySelectorConfig(multiple=True, include_entities=sorted(eligible))
-            ),
-            vol.Optional(ALLOW_CONTROL, default=[]): selector.EntitySelector(
-                selector.EntitySelectorConfig(multiple=True, include_entities=sorted(controls))
-            ),
-        })
-        suggestions = {
-            IMPORTS: imported,
-            ALLOW_CONTROL: [
-                key for key in imported if key in controls and previous[eligible[key].id][ALLOW_CONTROL]
-            ],
-        }
+            else:
+                self._imports = imports
+                return await self.async_step_controls()
+        if self._hub_rooms is not None:
+            # Devices of other rooms would have no place on the Hub.
+            elsewhere = self._new_areas()
+            eligible = {key: entity for key, entity in eligible.items()
+                        if key in imported or self._area_id(entity) not in elsewhere}
+        if not eligible:
+            return self.async_create_entry(title="", data={IMPORTS: previous})
+        chooser = self._labels(eligible) if len(eligible) <= MAX_CHECKBOXES else selector.EntitySelector(
+            selector.EntitySelectorConfig(multiple=True, include_entities=sorted(eligible))
+        )
         return self.async_show_form(
-            step_id="init", errors=errors,
-            data_schema=self.add_suggested_values_to_schema(schema, user_input or suggestions),
+            step_id="devices", errors=errors,
+            data_schema=self.add_suggested_values_to_schema(
+                vol.Schema({vol.Optional(IMPORTS, default=[]): chooser}), user_input or {IMPORTS: imported},
+            ),
+        )
+
+    async def async_step_controls(self, user_input=None):
+        """Choose what the Hub may switch, then save."""
+        eligible = inventory(self.hass, self.config_entry.data[HUB_ID])
+        previous = self.config_entry.options.get(IMPORTS, {})
+        selected = {key: eligible[key] for key in self._imports if key in eligible}
+        controls = {key: entity for key, entity in selected.items() if controllable(self.hass, entity)}
+        errors = {}
+        if user_input is not None or not controls:
+            allow = (user_input or {}).get(ALLOW_CONTROL, [])
+            if _valid_list(allow, controls, MAX_IMPORTS):
+                return self.async_create_entry(title="", data={IMPORTS: {
+                    entity.id: {
+                        "bridge_id": previous[entity.id]["bridge_id"] if entity.id in previous else new_id(),
+                        ALLOW_CONTROL: key in allow,
+                    } for key, entity in selected.items()
+                }})
+            errors[ALLOW_CONTROL] = "invalid_controls"
+        # A plug can feed a fridge, so only lights start ticked.
+        likely = [key for key, entity in controls.items() if (
+            previous[entity.id][ALLOW_CONTROL] if entity.id in previous else entity.domain == "light"
+        )]
+        return self.async_show_form(
+            step_id="controls", errors=errors,
+            data_schema=self.add_suggested_values_to_schema(
+                vol.Schema({vol.Optional(ALLOW_CONTROL, default=[]): self._labels(controls)}),
+                user_input or {ALLOW_CONTROL: likely},
+            ),
         )

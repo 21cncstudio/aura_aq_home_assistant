@@ -114,8 +114,9 @@ class Cards:
             self._pending.cancel()
             self._pending = None
         for connection, subscription in self._listeners:
-            connection.subscriptions.pop(subscription, None)
-            connection.send_event(subscription, {"online": False, "home": None, "outdoor": None, "auras": []})
+            connection.send_event(subscription, {
+                "online": False, "home": None, "outdoor": None, "auras": [], "closed": True,
+            })
         self._listeners.clear()
         self.documents = dict.fromkeys(self.documents)
 
