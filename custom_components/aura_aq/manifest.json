@@ -4,6 +4,10 @@
   "after_dependencies": [
     "hassio"
   ],
+  "categories": [
+    "sensors.air_quality",
+    "hubs_protocols.smart_home_hubs"
+  ],
   "codeowners": [
     "@21cncstudio"
   ],
@@ -18,7 +22,7 @@
   "integration_type": "hub",
   "iot_class": "local_push",
   "issue_tracker": "https://github.com/21cncstudio/aura_aq_home_assistant/issues",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "zeroconf": [
     "_aura-hub._tcp.local."
   ]
