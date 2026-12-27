@@ -1,0 +1,117 @@
+{
+  "title": "Aura AQ",
+  "config": {
+    "flow_title": "{name}",
+    "step": {
+      "check_connection": {
+        "title": "Connect MQTT first",
+        "description": "Aura AQ uses your Home Assistant MQTT connection. [Set up MQTT](/config/integrations/dashboard/add?domain=mqtt) or reconnect it in Devices & services, then come back here."
+      },
+      "find_hub": {
+        "title": "Найдите адрес Aura AQ Hub",
+        "description": "1. На экране самого Hub откройте Settings, затем Network.\n2. Найдите строку, которая начинается с «IP». Адрес похож на 192.168.1.45.\n3. Введите его здесь.",
+        "data": {
+          "host": "IP-адрес Hub"
+        }
+      },
+      "hub_found": {
+        "title": "Aura AQ Hub found",
+        "description": "Add this Hub to Home Assistant."
+      },
+      "pairing": {
+        "title": "Enter the code from your Hub",
+        "description": "Look at the screen on the Hub at {host}. Enter all eight digits, including any zeros at the start.",
+        "data": {
+          "code": "Восьмизначный код"
+        }
+      },
+      "broker": {
+        "title": "Check the MQTT address",
+        "description": "Enter the address and port your Hub can use to reach the same MQTT broker as Home Assistant.",
+        "data": {
+          "host": "Адрес брокера",
+          "port": "Порт"
+        }
+      },
+      "reconfigure": {
+        "title": "Reconnect Aura AQ Hub",
+        "description": "If your Hub moved, enter its new address. To send updated MQTT settings, leave the address unchanged. This creates a new pairing and resets room assignments for Home Assistant devices on the Hub.",
+        "data": {
+          "host": "IP-адрес Hub"
+        }
+      }
+    },
+    "progress": {
+      "pair_connecting": "Connecting to your Hub…",
+      "pair_sending": "Sending MQTT settings…",
+      "pair_saving": "Saving the connection…",
+      "pair_saved": "Connection saved.",
+      "pair_verifying": "Checking that your Hub and Home Assistant can reach each other…"
+    },
+    "error": {
+      "invalid_host": "Это не похоже на адрес Hub. Введите число с экрана Hub, например 192.168.1.45.",
+      "cannot_connect": "Home Assistant не видит Hub по этому адресу. Проверьте его на самом Hub: Settings, затем Network.",
+      "not_a_hub": "По этому адресу отвечает другое устройство. Проверьте число на экране Hub.",
+      "wrong_hub": "По этому адресу отвечает другой Hub.",
+      "broker_address": "Введите сетевой адрес, доступный с Hub.",
+      "pairing_code": "Введите ровно восемь цифр с экрана Hub.",
+      "broker_unreachable": "Home Assistant couldn’t reach the broker at this address.",
+      "broker_mismatch": "The test message didn’t arrive. Check the address, port and MQTT permissions.",
+      "pairing_auth": "Check the eight digits on your Hub and try again."
+    },
+    "abort": {
+      "not_a_hub": "При обнаружении не удалось опознать Aura AQ Hub.",
+      "cannot_connect": "Не удалось прочитать статус Hub.",
+      "already_configured": "This Hub is already connected. Use Reconfigure to send new MQTT settings.",
+      "already_in_progress": "Настройка этого Hub уже выполняется.",
+      "unique_id_mismatch": "По этому адресу отвечает другой Hub.",
+      "reconfigure_successful": "Hub переподключён.",
+      "pairing_unsupported": "Update your Hub first.",
+      "first_run": "Finish setup on your Hub, then add it again.",
+      "updating": "Wait for the Hub to finish updating, then try again.",
+      "resetting": "Wait for the Hub to finish resetting and complete setup on its screen.",
+      "pairing_busy": "The Hub is busy. Finish the current task on its screen and try again.",
+      "connection_not_ready": "Reconnect MQTT in Devices & services and try again.",
+      "broker_credentials": "The Hub needs an MQTT username and password that fit its sign-in fields. Check your MQTT settings.",
+      "broker_websocket": "The Hub doesn’t support MQTT over WebSockets yet. Use an MQTT connection over TCP.",
+      "broker_client_cert": "The Hub doesn’t support MQTT client certificates yet.",
+      "broker_ca": "For TLS, the Hub needs a verified server and a PEM certificate up to 2048 bytes. Automatic certificates aren’t supported yet.",
+      "broker_prefix": "Check the MQTT discovery prefix. Use up to 63 bytes without + or #.",
+      "broker_login": "The broker rejected the MQTT login. Check your MQTT settings in Home Assistant.",
+      "pairing_closed": "The code expired or someone cancelled on the Hub. Start again to get a new code.",
+      "pairing_unreachable": "Couldn’t reach your Hub. Check its network connection and try again.",
+      "pairing_response": "The Hub sent an unexpected reply. Start again.",
+      "pairing_interrupted": "The connection to your Hub was interrupted. Start again.",
+      "pairing_rejected": "The Hub couldn’t use these MQTT settings. Check them in Home Assistant and try again.",
+      "pairing_save_failed": "The Hub couldn’t save the connection. Try again.",
+      "pairing_verify": "Your Hub didn’t reply over MQTT. Check the broker address and permissions, then reconnect.",
+      "wrong_hub": "This address belongs to a different Hub."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Выберите устройства",
+        "description": "Choose which Home Assistant devices to show on your Hub. You can change this list later.",
+        "data": {
+          "import_entities": "Home Assistant → Hub: выбранные сущности",
+          "allow_control": "Разрешить управление выбранным светом и выключателями"
+        },
+        "data_description": {
+          "allow_control": "Выберите свет и выключатели, которыми хотите управлять с Hub. Перед включением управления проверьте, что делает каждый выключатель."
+        }
+      }
+    },
+    "error": {
+      "invalid_entities": "Выберите разные поддерживаемые сущности. Источники Hub и Aura исключены.",
+      "too_many_entities": "Выберите до 16 сущностей.",
+      "invalid_controls": "Управление можно разрешить только для поддерживаемого света и выключателей из выбранного списка."
+    }
+  },
+  "issues": {
+    "pairing_changed": {
+      "title": "Сопряжение на Aura AQ Hub изменилось",
+      "description": "Hub сообщает об изменении пары. Откройте Устройства и службы → Aura AQ → Перенастроить и повторите сопряжение."
+    }
+  }
+}

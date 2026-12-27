@@ -1,0 +1,17 @@
+Aura AQ Home Assistant integration
+Copyright 2026 21CNCStudio
+Licensed under the GNU General Public License, Version 3. See LICENSE.
+The Aura name and logo are not covered by that license.
+
+The Security2 client (_security2.py) contains adaptations of ESP-IDF v6.1 tools/esp_prov
+security/security2.py and security/srp6a.py and uses the corresponding
+Protocomm session.proto and sec2.proto message definitions.
+Copyright 2018–2026 Espressif Systems (Shanghai) CO LTD.
+Licensed under the Apache License, Version 2.0. See Apache-2.0.txt.
+https://github.com/espressif/esp-idf/tree/v6.1/tools/esp_prov
+
+Changes include an asynchronous HTTP adapter, bounded message validation,
+fixed Security2 patch-1 parameters, and removal of the CLI and crypto logging.
+
+The Manrope font is licensed under the SIL Open Font License, Version 1.1.
+See custom_components/aura_aq/frontend/fonts/OFL.txt.

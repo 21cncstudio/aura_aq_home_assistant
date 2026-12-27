@@ -6,18 +6,35 @@ Say you want to turn off the living room light from the Hub. You’ve already pa
 
 So I built a wizard to walk you through the connection. You pair the Hub once and pick the devices you want on its screen. The Hub uses your Home Assistant areas, so the light is already in the right room.
 
-**The integration and dashboard cards are still in development.** More cards and features are coming.
+**The integration and the dashboard cards are here, and the code is open.** They’re still in testing, and more cards and features are coming. The Aura Link server code stays private.
 
-I plan to open-source both the integration and the cards here. There’s no public download yet. The Aura Link server code will stay private.
+## How do I install it?
+
+You need Home Assistant 2026.9.4 or later with MQTT already connected in **Settings → Devices & services**. Your MQTT broker needs a username and password, because the Hub signs in with them. If you don’t have MQTT yet, [start here](https://www.home-assistant.io/integrations/mqtt/).
+
+**Home Assistant 2026.11 or later**
+
+[![Open Aura AQ in your Home Assistant.](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=21cncstudio&repository=aura_aq_home_assistant&category=integration)
+
+1. Click the button above. Or open **Settings → Marketplace**, choose **Add from link** and paste `https://github.com/21cncstudio/aura_aq_home_assistant`.
+2. Home Assistant asks you to connect a GitHub account. It needs one for anything that isn’t in its own catalog yet.
+3. Open **Aura AQ** and click **Install**.
+
+**An older Home Assistant with HACS**
+
+In HACS, open the menu with three dots, choose **Custom repositories**, paste the same address and pick **Integration**. Download **Aura AQ** and restart Home Assistant.
+
+**No Marketplace and no HACS**
+
+Download `aura-aq-home-assistant.zip` from [Releases](https://github.com/21cncstudio/aura_aq_home_assistant/releases), copy the `custom_components/aura_aq` folder into `custom_components` next to your `configuration.yaml` and restart Home Assistant.
 
 ## How do I connect the Hub?
 
-Here’s how it works in the version I’m testing. **The connection is local and doesn’t require an Aura Link subscription.**
+**The connection is local and doesn’t require an Aura Link subscription.**
 
-1. In Home Assistant, open the **Aura AQ** integration. The wizard can use your existing MQTT broker or help you install Mosquitto on Home Assistant OS if you don’t have a broker yet.
-2. The integration looks for your Hub on the local network. You can also enter its local address. The wizard shows you how to set up a separate MQTT login for the Hub.
-3. Open **Settings → MQTT → Connect Home Assistant** on the Hub. Enter the eight-digit code in Home Assistant, then approve the broker connection on the Hub’s screen.
-4. Choose what you want to see on the Hub and which lights and switches you want to control from its screen. In this preview you can select up to 16 lights, switches, sensors or binary sensors in total.
+1. In Home Assistant, open **Settings → Devices & services** and click **Add** on the Aura AQ Hub card. If you don’t see the card, choose **Add integration → Aura AQ** and type the Hub’s IP address. It’s on the Hub’s screen under **Settings → Network**.
+2. The Hub shows an eight-digit code. Type it in Home Assistant, including any zeros at the start.
+3. Click **Configure** and choose what you want to see on the Hub and which lights and switches you want to control from its screen. For now you can select up to 16 lights, switches, sensors or binary sensors in total.
 
 ![The Hub’s living room screen showing a pendant light at 60% brightness, an open patio door and a plug that needs control enabled in Home Assistant.](assets/hub-living-room.png)
 
@@ -63,14 +80,18 @@ For this card, the Hub gets the weather and outdoor air quality from [Aura Link]
 
 If you already have an [Aura AQ running the original firmware](https://github.com/21cncstudio/project_aura), you can keep using its MQTT sensors in Home Assistant today.
 
-If the Aura publishes directly to your MQTT broker, Home Assistant can still receive its readings with the Hub switched off. In the version I’m testing, Aura Room can keep showing those live readings while the Hub is offline.
+If the Aura publishes directly to your MQTT broker, Home Assistant can still receive its readings with the Hub switched off. Aura Room can keep showing those live readings while the Hub is offline.
 
 ## Which card should I make next?
 
-Say you have an Aura in the workshop and an extractor fan in Home Assistant. How long does it take for PM2.5 to come back down after you turn on the fan? I’d like to see the times the fan was running right on the graph. Once the card code is open, you’ll be able to try that yourself without waiting for me to get around to it :)
+Say you have an Aura in the workshop and an extractor fan in Home Assistant. How long does it take for PM2.5 to come back down after you turn on the fan? I’d like to see the times the fan was running right on the graph. The card code is open now, so you can try that yourself without waiting for me to get around to it :)
 
 That’s one idea. [Show me what you’d like to see on your dashboard](https://github.com/21cncstudio/aura_aq_home_assistant/issues/new?template=feature-request.md). A quick sketch or an example from one room is enough. I’d love to see your own cards, fixes and additions too.
 
-If you’re testing a preview, you can [report a card issue](https://github.com/21cncstudio/aura_aq_home_assistant/issues/new?template=card-bug.md) or [report an integration issue](https://github.com/21cncstudio/aura_aq_home_assistant/issues/new?template=integration-bug.md).
+If something doesn’t work, you can [report a card issue](https://github.com/21cncstudio/aura_aq_home_assistant/issues/new?template=card-bug.md) or [report an integration issue](https://github.com/21cncstudio/aura_aq_home_assistant/issues/new?template=integration-bug.md).
 
 [Hub story on MakerWorld](https://makerworld.com/en/crowdfunding/467-aura-aq-hub) · [Aura AQ models and build guides](https://aura-aq.com/devices/aura-aq) · [Aura AQ Discord](https://aura-aq.com/discord)
+
+## License
+
+The code is under [GPL-3.0](LICENSE), like the original Aura AQ firmware. You can use it, change it and share it, and shared versions stay open too. One file adapted from Espressif is under [Apache 2.0](LICENSES/Apache-2.0.txt). The Manrope font has [its own license](custom_components/aura_aq/frontend/fonts/OFL.txt). The Aura name and logo aren’t part of the code license.
