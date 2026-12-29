@@ -9,10 +9,14 @@ AURA_PLATFORMS = {DOMAIN, "aura"}
 AURA_MODELS = {"aura aq hub", "aura aq", "aura satellite"}
 
 
+def _mqtt_ids(device):
+    """Return a device's MQTT IDs; other integrations may use one part or three in an identifier."""
+    return {identifier[1] for identifier in device.identifiers if identifier[0] == "mqtt"}
+
+
 def _aura_device(device):
-    model = (device.model or "").casefold()
-    return any(domain in AURA_PLATFORMS for domain, _ in device.identifiers) or (
-        model in AURA_MODELS and any(domain == "mqtt" for domain, _ in device.identifiers)
+    return any(identifier[0] in AURA_PLATFORMS for identifier in device.identifiers) or (
+        str(device.model).casefold() in AURA_MODELS and bool(_mqtt_ids(device))
     )
 
 
@@ -37,18 +41,12 @@ def inventory(hass, hub_id):
     """Return eligible imports keyed by entity ID."""
     devices = list(dr.async_get(hass).devices)
     owned = _descendants(devices, hub_devices(devices, hub_id) | {d.id for d in devices if _aura_device(d)})
-    mqtt_source_ids = {
-        identifier for device in devices if device.id in owned
-        for domain, identifier in device.identifiers if domain == "mqtt"
-    }
+    mqtt_source_ids = {identifier for device in devices if device.id in owned for identifier in _mqtt_ids(device)}
     # Current Hub descendants include via_device; older MQTT mirrors can also
     # carry the original source ID as a prefix in an independent device record.
     mirrors = {
         device.id for device in devices
-        if any(
-            domain == "mqtt" and any(identifier.startswith(source + "_") for source in mqtt_source_ids)
-            for domain, identifier in device.identifiers
-        )
+        if any(identifier.startswith(source + "_") for identifier in _mqtt_ids(device) for source in mqtt_source_ids)
     }
     excluded = _descendants(devices, owned | mirrors)
     entities = er.async_get(hass).entities.values()
