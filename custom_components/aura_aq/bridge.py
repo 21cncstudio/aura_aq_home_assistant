@@ -96,6 +96,7 @@ class Bridge:
         self.commands = Commands(self)
         self.cards = None
         self._rooms_request = self._rooms_reply = None
+        self.known_areas = None  # Areas from before pairing, until the rooms and devices are chosen.
 
     @property
     def epoch(self):

@@ -10,7 +10,7 @@ So I built a wizard to walk you through the connection. You pair the Hub once an
 
 ## How do I install it?
 
-You need Home Assistant 2026.9.4 or later with MQTT already connected in **Settings → Devices & services**. Your MQTT broker needs a username and password, because the Hub signs in with them. If you don’t have MQTT yet, [start here](https://www.home-assistant.io/integrations/mqtt/).
+You need Home Assistant 2026.9.4 or later with MQTT already connected in **Settings → Devices & services**. The Hub signs in to your MQTT broker too, so [give it its own user](#give-the-hub-its-own-mqtt-user). If you don’t have MQTT yet, [start here](https://www.home-assistant.io/integrations/mqtt/).
 
 **Home Assistant 2026.11 or later**
 
@@ -28,14 +28,27 @@ In HACS, open the menu with three dots, choose **Custom repositories**, paste th
 
 Download `aura-aq-home-assistant.zip` from [Releases](https://github.com/21cncstudio/aura_aq_home_assistant/releases), copy the `custom_components/aura_aq` folder into `custom_components` next to your `configuration.yaml` and restart Home Assistant.
 
+## Give the Hub its own MQTT user
+
+The Hub signs in to your MQTT broker with a username and password. The integration doesn’t read the ones Home Assistant uses. You make a separate user for the Hub and type its username and password once, when you connect it.
+
+If you use the Mosquitto broker app:
+
+1. In Home Assistant, open [**Settings → People → Users**](https://my.home-assistant.io/redirect/users/) and click **Add user**. If you don’t see **Users**, turn on **Advanced mode** in your profile.
+2. Make up a username, like `aura-hub`, and a password. Don’t use `homeassistant` or `addons`, Mosquitto keeps those for itself.
+3. Turn on **Local access only**, leave **Administrator** off and click **Create**.
+
+If you use another broker, add the user there.
+
 ## How do I connect the Hub?
 
 **The connection is local and doesn’t require an Aura Link subscription.**
 
 1. In Home Assistant, open **Settings → Devices & services** and click **Add** on the Aura AQ Hub card. If you don’t see the card, choose **Add integration → Aura AQ** and type the Hub’s IP address. It’s on the Hub’s screen under **Settings → Network**. If you’re setting up a new Hub, tap **Connect** when it asks about Home Assistant, and you’ll see the address right there.
-2. The Hub shows an eight-digit code. Type it in Home Assistant, including any zeros at the start.
-3. Choose the rooms you want on the Hub, up to eight. If a room already has a different name on the Hub, you can match the two, and the Hub takes the name from Home Assistant.
-4. Choose what you want to see on the Hub and which lights and switches you want to control from its screen. For now you can select up to 16 lights, switches, sensors or binary sensors in total.
+2. Type the username and password you made for the Hub. The broker’s address and port are usually filled in for you. The Hub has to reach that address on your network.
+3. The Hub shows an eight-digit code. Type it in Home Assistant, including any zeros at the start.
+4. Choose the rooms you want on the Hub, up to eight. If a room already has a different name on the Hub, you can match the two, and the Hub takes the name from Home Assistant. If this leaves you with an extra room, Home Assistant shows you which one and asks before deleting it.
+5. Choose what you want to see on the Hub and which lights and switches you want to control from its screen. For now you can select up to 16 lights, switches, sensors or binary sensors in total.
 
 You can skip the devices and come back to them later. To add rooms or choose other devices, open **Aura AQ** in **Settings → Devices & services** and click the gear next to your Hub. To remove a room, use the Hub. Rooms need Hub firmware 0.16.0 or later.
 

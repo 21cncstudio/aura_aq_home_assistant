@@ -4,7 +4,7 @@ import asyncio
 from collections import Counter
 
 from homeassistant import config_entries
-from homeassistant.const import CONF_HOST
+from homeassistant.const import CONF_HOST, CONF_PASSWORD, CONF_PORT, CONF_USERNAME
 from homeassistant.core import callback
 from homeassistant.data_entry_flow import FlowResultType
 from homeassistant.exceptions import HomeAssistantError
@@ -13,7 +13,7 @@ import voluptuous as vol
 
 from . import pairing
 from .bridge import Bridge, offer_verified_bridge
-from .const import ALLOW_CONTROL, DOMAIN, HUB_ID, IMPORTS, KNOWN_AREAS, MAX_IMPORTS, ROOMS
+from .const import ALLOW_CONTROL, DOMAIN, HUB_ID, IMPORTS, MAX_IMPORTS, ROOMS
 from .inventory import controllable, hub_devices, inventory
 from .onboarding import (
     OnboardingError,
@@ -22,6 +22,7 @@ from .onboarding import (
     connection_ready,
     inspect_hub,
     local_broker,
+    valid_login,
 )
 from .pairing import PIN, Pair, PairingError, provision
 from .projection import shown
@@ -30,6 +31,7 @@ from .rooms import MAX_ROOMS, alike, hub_names, room_icon
 
 MAX_CHECKBOXES = 30
 SEPARATE = "keep_separate"
+MQTT_USER_URL = "https://github.com/21cncstudio/aura_aq_home_assistant#give-the-hub-its-own-mqtt-user"
 
 
 class AuraConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
@@ -123,8 +125,9 @@ class AuraConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
         )
 
     async def async_step_broker(self, user_input=None):
-        try:
-            if self._broker is None:
+        """Ask for the Hub's own MQTT login and check it before the Hub shows a code."""
+        if self._broker is None:
+            try:
                 status = await pairing.read_status(self.hass, self._host, self._hub_id)
                 if status.get("show_code") is not True:
                     return self.async_abort(reason="pairing_unsupported")
@@ -136,31 +139,39 @@ class AuraConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                             and status.get("fingerprint") == pair.fingerprint and status.get("active") is False):
                         return self.async_update_and_abort(entry, data_updates={CONF_HOST: self._host})
                 self._broker = await broker_defaults(self.hass, self._host)
-            if user_input is not None:
-                self._broker.update(host=user_input["host"].strip().lower(), port=user_input["port"])
-            host = self._broker["host"]
-            if (not host or len(host.encode()) >= 128 or local_broker(host.rstrip("."))
-                    or any(ch.isspace() or ch in "/\\#+[]" or ord(ch) < 33 or ord(ch) == 127 for ch in host)):
-                raise OnboardingError("broker_address")
-            await check_broker(self.hass, self._broker)
-            await pairing.show_code(self.hass, self._host)
-        except PairingError as error:
-            return self.async_abort(reason=str(error))
-        except OnboardingError as error:
-            if str(error) not in {"broker_address", "broker_unreachable", "broker_mismatch"}:
+            except (PairingError, OnboardingError) as error:
                 return self.async_abort(reason=str(error))
-            schema = vol.Schema({
-                vol.Required("host"): selector.TextSelector(),
-                vol.Required("port"): vol.All(vol.Coerce(int), vol.Range(min=1, max=65535)),
-            })
-            return self.async_show_form(
-                step_id="broker", errors={"base": str(error)},
-                data_schema=self.add_suggested_values_to_schema(
-                    schema, {key: self._broker[key] for key in ("host", "port")},
+        errors = {}
+        if user_input is not None:
+            self._broker.update(user_input, host=user_input[CONF_HOST].strip().lower())
+            host = self._broker[CONF_HOST]
+            try:
+                if not valid_login(self._broker[CONF_USERNAME], self._broker[CONF_PASSWORD]):
+                    raise OnboardingError("broker_credentials")
+                if (not host or len(host.encode()) >= 128 or local_broker(host.rstrip("."))
+                        or any(ch.isspace() or ch in "/\\#+[]" or ord(ch) < 33 or ord(ch) == 127 for ch in host)):
+                    raise OnboardingError("broker_address")
+                await check_broker(self.hass, self._broker)
+                await pairing.show_code(self.hass, self._host)
+            except PairingError as error:
+                return self.async_abort(reason=str(error))
+            except OnboardingError as error:
+                errors["base"] = str(error)
+            else:
+                self._pair_error = None
+                return await self.async_step_pairing()
+        return self.async_show_form(
+            step_id="broker", errors=errors,
+            data_schema=self.add_suggested_values_to_schema(vol.Schema({
+                vol.Required(CONF_USERNAME): selector.TextSelector(),
+                vol.Required(CONF_PASSWORD): selector.TextSelector(
+                    selector.TextSelectorConfig(type=selector.TextSelectorType.PASSWORD),
                 ),
-            )
-        self._pair_error = None
-        return await self.async_step_pairing()
+                vol.Required(CONF_HOST): selector.TextSelector(),
+                vol.Required(CONF_PORT): vol.All(vol.Coerce(int), vol.Range(min=1, max=65535)),
+            }), user_input or {key: self._broker[key] for key in (CONF_HOST, CONF_PORT)}),
+            description_placeholders={"mqtt_user_url": MQTT_USER_URL},
+        )
 
     async def async_step_pairing(self, user_input=None):
         if self._broker is None:
@@ -233,6 +244,7 @@ class AuraConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
         bridge, self._verified_bridge = self._verified_bridge, None
         if bridge is None or bridge.revoked:
             return self.async_abort(reason="pairing_verify")
+        bridge.known_areas = self._known_areas
         offer_verified_bridge(self.hass, bridge)
         if self.source == config_entries.SOURCE_RECONFIGURE:
             entry = self._get_reconfigure_entry()
@@ -242,10 +254,8 @@ class AuraConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
 
     async def async_on_create_entry(self, result):
         """Go on to the rooms and devices in the same window."""
-        flow = await self.hass.config_entries.options.async_init(
-            result["result"].entry_id, data={KNOWN_AREAS: self._known_areas},
-        )
-        if flow["type"] is FlowResultType.FORM:
+        flow = await self.hass.config_entries.options.async_init(result["result"].entry_id)
+        if flow["type"] in (FlowResultType.FORM, FlowResultType.MENU):
             result["next_flow"] = (config_entries.FlowType.OPTIONS_FLOW, flow["flow_id"])
         return result
 
@@ -284,14 +294,17 @@ class AuraOptionsFlow(config_entries.OptionsFlow):
     """Bring rooms to the Hub, then store registry IDs and opt-in controls."""
 
     def __init__(self):
-        self._known_areas = None  # Only right after pairing.
+        self._known_areas = None  # Until the rooms and devices are chosen after pairing.
         self._hub_rooms = None  # Without an answer the steps about rooms are skipped.
+        self._matched = {}  # Hub room names, as they were during pairing, to area IDs.
+        self._extra = {}
         self._imports = []
 
     async def async_step_init(self, user_input=None):
-        self._known_areas = (user_input or {}).get(KNOWN_AREAS)
-        await self._exchange(wait=3)
+        # The window after pairing starts a flow of its own, so the bridge keeps the list.
         bridge = getattr(self.config_entry, "runtime_data", None)
+        self._known_areas = getattr(bridge, "known_areas", None)
+        await self._exchange(wait=3)
         if self._hub_rooms is None and not (bridge and bridge.connected and bridge.epoch):
             return self.async_abort(reason="hub_offline")
         return await self.async_step_match_rooms()
@@ -306,11 +319,25 @@ class AuraOptionsFlow(config_entries.OptionsFlow):
         names = {name.casefold() for name in self._hub_rooms}
         return status == "saved" and all(room["n"].casefold() in names for room in rooms)
 
+    def _added(self):
+        """Return areas that only the Hub's devices added during pairing, and those devices."""
+        if self._known_areas is None:
+            return {}
+        devices, entities = dr.async_get(self.hass), er.async_get(self.hass)
+        own = hub_devices(list(devices.devices), self.config_entry.data[HUB_ID])
+        added = {}
+        for area in ar.async_get(self.hass).async_list_areas():
+            if area.id in self._known_areas or area.aliases or area.floor_id or area.icon or area.labels or area.picture:
+                continue  # It was here before, or someone set it up.
+            inside = dr.async_entries_for_area(devices, area.id)
+            if inside and all(device.id in own for device in inside) and not er.async_entries_for_area(entities, area.id):
+                added[area.id] = sorted(device.id for device in inside)
+        return added
+
     def _names(self):
-        """Return the names of this home's areas on the Hub."""
-        # The Hub's own devices may have added areas during pairing.
-        return hub_names(area for area in ar.async_get(self.hass).async_list_areas()
-                         if self._known_areas is None or area.id in self._known_areas)
+        """Return the names of this home's own areas on the Hub."""
+        added = self._added()
+        return hub_names(area for area in ar.async_get(self.hass).async_list_areas() if area.id not in added)
 
     def _new_areas(self):
         rooms = {name.casefold() for name in self._hub_rooms or ()}
@@ -322,22 +349,41 @@ class AuraOptionsFlow(config_entries.OptionsFlow):
     def _free(self):
         return MAX_ROOMS - len(self._hub_rooms or ())
 
-    def _drop_copy(self, room, area_id):
-        """Remove the area that only the Hub's devices added for this room during pairing."""
+    def _extra_areas(self):
+        """Return the added areas of rooms that have another area here."""
+        areas, added = ar.async_get(self.hass), self._added()
+        extra = {}
+        for room, area_id in self._matched.items():
+            copy = areas.async_get_area_by_name(room)
+            if copy and copy.id in added and areas.async_get_area(area_id):
+                extra[copy.id] = area_id, added[copy.id]
+        return extra
+
+    async def async_step_extra_areas(self, user_input=None):
+        """Name the areas to delete and the devices to move, and let the owner decide."""
         areas, devices = ar.async_get(self.hass), dr.async_get(self.hass)
-        copy = areas.async_get_area_by_name(room)
-        if self._known_areas is None or copy is None or copy.id in self._known_areas:
-            return
-        if copy.aliases or copy.floor_id or copy.icon or copy.labels or copy.picture:
-            return  # Someone set this area up.
-        inside = dr.async_entries_for_area(devices, copy.id)
-        own = hub_devices(list(devices.devices), self.config_entry.data[HUB_ID])
-        if (not inside or any(device.id not in own for device in inside)
-                or er.async_entries_for_area(er.async_get(self.hass), copy.id)):
-            return
-        for device in inside:
-            devices.async_update_device(device.id, area_id=area_id)
-        areas.async_delete(copy.id)
+        self._extra = self._extra_areas()
+        if not self._extra:
+            return await self.async_step_rooms()
+        lines = []
+        for extra_id, (area_id, inside) in self._extra.items():
+            names = sorted(device.name_by_user or device.name or device.id for device in map(devices.async_get, inside))
+            lines.append(f"- **{areas.async_get_area(extra_id).name}** → **{areas.async_get_area(area_id).name}**: "
+                         f"{', '.join(names)}")
+        return self.async_show_menu(
+            step_id="extra_areas", menu_options=["merge_areas", "rooms"],
+            description_placeholders={"areas": "\n".join(lines)},
+        )
+
+    async def async_step_merge_areas(self, user_input=None):
+        """Move exactly what the owner saw, then delete the areas this leaves empty."""
+        if self._extra != self._extra_areas():
+            return await self.async_step_extra_areas()
+        for extra_id, (area_id, inside) in self._extra.items():
+            for device_id in inside:
+                dr.async_get(self.hass).async_update_device(device_id, area_id=area_id)
+            ar.async_get(self.hass).async_delete(extra_id)
+        return await self.async_step_rooms()
 
     async def async_step_match_rooms(self, user_input=None):
         """Give a room the same name on both sides."""
@@ -351,9 +397,9 @@ class AuraOptionsFlow(config_entries.OptionsFlow):
                 if name is None or not await self._exchange([{"n": name, "o": room}]):
                     errors["base"] = "rooms_not_saved"
                     break
-                self._drop_copy(room, area_id)
+                self._matched[room] = area_id
             if not errors:
-                return await self.async_step_rooms()
+                return await self.async_step_extra_areas()
         names, new = self._names(), self._new_areas()
         areas = {name.casefold(): key for key, name in names.items()}
         unmatched = []
@@ -361,11 +407,11 @@ class AuraOptionsFlow(config_entries.OptionsFlow):
             area_id = areas.get(name.casefold())
             # The Hub may have both Hall and HALL: the exact name wins.
             if area_id and (names[area_id] == name or names[area_id] not in self._hub_rooms):
-                self._drop_copy(name, area_id)
+                self._matched.setdefault(name, area_id)
             else:
                 unmatched.append(name)
         if not unmatched or not new:
-            return await self.async_step_rooms()
+            return await self.async_step_extra_areas()
         options = [{"value": SEPARATE, "label": "Keep separate"},
                    *({"value": area.id, "label": area.name} for area in new.values())]
         guesses = {}
@@ -480,7 +526,7 @@ class AuraOptionsFlow(config_entries.OptionsFlow):
             eligible = {key: entity for key, entity in eligible.items()
                         if key in imported or self._area_id(entity) not in elsewhere}
         if not eligible:
-            return self.async_create_entry(title="", data={IMPORTS: previous})
+            return self._save(previous)
         chooser = self._labels(eligible) if len(eligible) <= MAX_CHECKBOXES else selector.EntitySelector(
             selector.EntitySelectorConfig(multiple=True, include_entities=sorted(eligible))
         )
@@ -490,6 +536,12 @@ class AuraOptionsFlow(config_entries.OptionsFlow):
                 vol.Schema({vol.Optional(IMPORTS, default=[]): chooser}), user_input or {IMPORTS: imported},
             ),
         )
+
+    def _save(self, imports):
+        """Finish, and from now on treat every area here as the owner's."""
+        if bridge := getattr(self.config_entry, "runtime_data", None):
+            bridge.known_areas = None
+        return self.async_create_entry(title="", data={IMPORTS: imports})
 
     async def async_step_controls(self, user_input=None):
         """Choose what the Hub may switch, then save."""
@@ -501,12 +553,12 @@ class AuraOptionsFlow(config_entries.OptionsFlow):
         if user_input is not None or not controls:
             allow = (user_input or {}).get(ALLOW_CONTROL, [])
             if _valid_list(allow, controls, MAX_IMPORTS):
-                return self.async_create_entry(title="", data={IMPORTS: {
+                return self._save({
                     entity.id: {
                         "bridge_id": previous[entity.id]["bridge_id"] if entity.id in previous else new_id(),
                         ALLOW_CONTROL: key in allow,
                     } for key, entity in selected.items()
-                }})
+                })
             errors[ALLOW_CONTROL] = "invalid_controls"
         # A plug can feed a fridge, so only lights start ticked.
         likely = [key for key, entity in controls.items() if (

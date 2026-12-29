@@ -65,8 +65,13 @@ def _valid_field(value, size):
             and not any(ord(ch) < 32 or ord(ch) == 127 for ch in value))
 
 
+def valid_login(username, password):
+    """Check that the Hub can store this MQTT login."""
+    return _valid_field(username, 96) and _valid_field(password, 128)
+
+
 async def broker_defaults(hass, hub):
-    """Use the same loaded settings and option overrides as Core's MQTT client."""
+    """Find the broker Home Assistant uses. The owner enters the Hub's own login."""
     entries = hass.config_entries.async_loaded_entries("mqtt")
     if not entries:
         raise OnboardingError("connection_not_ready")
@@ -81,10 +86,7 @@ async def broker_defaults(hass, hub):
         or not ca.endswith("-----END CERTIFICATE-----")
     )):
         raise OnboardingError("broker_ca")
-    username, password = settings.get(CONF_USERNAME), settings.get(CONF_PASSWORD)
     prefix = settings.get("discovery_prefix", "homeassistant")
-    if not _valid_field(username, 96) or not _valid_field(password, 128):
-        raise OnboardingError("broker_credentials")
     if not _valid_field(prefix, 64) or "#" in prefix or "+" in prefix:
         raise OnboardingError("broker_prefix")
     host = settings[CONF_BROKER].lower().rstrip(".")
@@ -99,8 +101,7 @@ async def broker_defaults(hass, hub):
             host = await network.async_get_source_ip(hass, target_ip=hub)
         except (OSError, HomeAssistantError):
             host = ""
-    broker = {"host": host, "port": port, "username": username, "password": password,
-              "tls": bool(ca), "discovery_prefix": prefix}
+    broker = {"host": host, "port": port, "tls": bool(ca), "discovery_prefix": prefix}
     if ca:
         broker["ca"] = ca
     return broker

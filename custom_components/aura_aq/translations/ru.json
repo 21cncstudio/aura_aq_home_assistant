@@ -26,9 +26,11 @@
         }
       },
       "broker": {
-        "title": "Check the MQTT address",
-        "description": "Enter the address and port your Hub can use to reach the same MQTT broker as Home Assistant.",
+        "title": "Вход в MQTT для Hub",
+        "description": "Hub входит в ваш брокер MQTT со своим логином и паролем. Если вы ещё не завели для него пользователя, [вот как это сделать]({mqtt_user_url}).\n\nАдрес и порт обычно уже заполнены. Этот адрес должен быть доступен с Hub в вашей сети.",
         "data": {
+          "username": "Логин",
+          "password": "Пароль",
           "host": "Адрес брокера",
           "port": "Порт"
         }
@@ -55,9 +57,11 @@
       "wrong_hub": "По этому адресу отвечает другой Hub.",
       "broker_address": "Введите сетевой адрес, доступный с Hub.",
       "pairing_code": "Введите ровно восемь цифр с экрана Hub.",
-      "broker_unreachable": "Home Assistant couldn’t reach the broker at this address.",
-      "broker_mismatch": "The test message didn’t arrive. Check the address, port and MQTT permissions.",
-      "pairing_auth": "Check the eight digits on your Hub and try again."
+      "broker_unreachable": "Home Assistant не смог подключиться к брокеру по этому адресу.",
+      "broker_mismatch": "Проверочное сообщение не дошло. Проверьте адрес, порт и права пользователя в MQTT.",
+      "pairing_auth": "Check the eight digits on your Hub and try again.",
+      "broker_login": "Брокер не принял логин или пароль. Проверьте их и попробуйте ещё раз.",
+      "broker_credentials": "Hub не может сохранить такой логин или пароль. Логин должен быть короче 96 символов, пароль короче 128."
     },
     "abort": {
       "not_a_hub": "При обнаружении не удалось опознать Aura AQ Hub.",
@@ -72,12 +76,10 @@
       "resetting": "Wait for the Hub to finish resetting and complete setup on its screen.",
       "pairing_busy": "The Hub is busy. Finish the current task on its screen and try again.",
       "connection_not_ready": "Reconnect MQTT in Devices & services and try again.",
-      "broker_credentials": "The Hub needs an MQTT username and password that fit its sign-in fields. Check your MQTT settings.",
       "broker_websocket": "The Hub doesn’t support MQTT over WebSockets yet. Use an MQTT connection over TCP.",
       "broker_client_cert": "The Hub doesn’t support MQTT client certificates yet.",
       "broker_ca": "For TLS, the Hub needs a verified server and a PEM certificate up to 2048 bytes. Automatic certificates aren’t supported yet.",
       "broker_prefix": "Check the MQTT discovery prefix. Use up to 63 bytes without + or #.",
-      "broker_login": "The broker rejected the MQTT login. Check your MQTT settings in Home Assistant.",
       "pairing_closed": "The code expired or someone cancelled on the Hub. Start again to get a new code.",
       "pairing_unreachable": "Couldn’t reach your Hub. Check its network connection and try again.",
       "pairing_response": "The Hub sent an unexpected reply. Start again.",
@@ -96,6 +98,14 @@
       "match_rooms": {
         "title": "Сопоставьте комнаты",
         "description": "На Hub уже есть эти комнаты. Выберите такую же комнату в Home Assistant, чтобы их не стало две. Hub возьмёт название из Home Assistant.\n\n{same}"
+      },
+      "extra_areas": {
+        "title": "Убрать лишние комнаты?",
+        "description": "Во время подключения устройства Hub добавили в Home Assistant комнаты, которые у вас уже есть под другим названием.\n\n{areas}\n\nВ каждой строке лишняя комната, ваша комната и устройства из лишней. Aura AQ может перенести эти устройства в вашу комнату и удалить лишнюю. Без вашего выбора ничего не изменится.",
+        "menu_options": {
+          "merge_areas": "Перенести устройства и удалить лишние комнаты",
+          "rooms": "Оставить всё как есть"
+        }
       },
       "rooms": {
         "title": "Выберите комнаты",
