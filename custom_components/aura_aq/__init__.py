@@ -12,12 +12,14 @@ if TYPE_CHECKING:
 
 
 async def async_setup(hass: HomeAssistant, _config: dict) -> bool:
-    """Register the card command once, including for unpaired entries."""
+    """Register the card command and the map once, including for unpaired entries."""
     from homeassistant.components import websocket_api
 
     from .cards import async_subscribe
+    from .map_layers import MapView
 
     websocket_api.async_register_command(hass, async_subscribe)
+    hass.http.register_view(MapView(hass))
     return True
 
 

@@ -6,7 +6,7 @@ labels: bug
 
 **Which card and layout?**
 
-<!-- Aura Ring, Aura Room, Aura Weather or another card? If you tried the compact and full layouts, did they behave differently? -->
+<!-- Aura Ring, Aura Room, Aura Weather, Aura Map or another card? If you tried the compact and full layouts, did they behave differently? -->
 
 **What did you see, and what did you expect?**
 

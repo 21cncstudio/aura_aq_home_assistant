@@ -15,3 +15,10 @@ fixed Security2 patch-1 parameters, and removal of the CLI and crypto logging.
 
 The Manrope font is licensed under the SIL Open Font License, Version 1.1.
 See custom_components/aura_aq/frontend/fonts/OFL.txt.
+
+The outlines and place names on the Aura Map card come from Natural Earth, which is in the public domain.
+https://www.naturalearthdata.com
+
+The Aura Map card shows forecasts from the NOAA Global Forecast System and modified
+Copernicus Atmosphere Monitoring Service information. Neither the European Commission
+nor ECMWF is responsible for any use that may be made of that information.

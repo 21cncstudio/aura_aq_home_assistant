@@ -16,13 +16,15 @@ You need Home Assistant 2026.9.4 or later with MQTT already connected in **Setti
 
 [![Open Aura AQ in your Home Assistant.](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=21cncstudio&repository=aura_aq_home_assistant&category=integration)
 
-1. Click the button above. Or open **Settings → Marketplace**, choose **Add from link** and paste `https://github.com/21cncstudio/aura_aq_home_assistant`.
-2. Home Assistant asks you to connect a GitHub account. It needs one for anything that isn’t in its own catalog yet.
-3. Open **Aura AQ** and click **Install**.
+Click the button above. Or open **Settings → Marketplace** and search for **Aura AQ**. Then click **Install**.
 
 **An older Home Assistant with HACS**
 
-In HACS, open the menu with three dots, choose **Custom repositories**, paste the same address and pick **Integration**. Download **Aura AQ** and restart Home Assistant.
+In HACS, search for **Aura AQ**, download it and restart Home Assistant.
+
+**It doesn’t show up in the search?**
+
+In the Marketplace, choose **Add from link** and paste `https://github.com/21cncstudio/aura_aq_home_assistant`. Home Assistant asks you to connect a GitHub account for this. In HACS, open the menu with three dots, choose **Custom repositories**, paste the same address and pick **Integration**.
 
 **No Marketplace and no HACS**
 
@@ -74,7 +76,7 @@ So I made **Aura Ring**. You can add the whole ring to your dashboard as a singl
 
 ## Two rooms are yellow. What’s going on?
 
-Look at **Aura Ring** on the left. The bedroom and kitchen are both yellow, for different reasons. CO₂ in the bedroom is up to **1,163 ppm**. In the kitchen, CO₂ is only **568 ppm**, but humidity and PM2.5 are up. The ring gives you the same overview you see on the Hub.
+Look at **Aura Ring** on the left. The bedroom and kitchen are both yellow, for different reasons. CO₂ in the bedroom is up to **963 ppm**. In the kitchen, CO₂ is only **568 ppm**, but humidity and PM2.5 are up. The ring gives you the same overview you see on the Hub.
 
 I don’t know about you, but in the morning I like to see what happened to the CO₂ in the bedroom while I was asleep. That’s what the big **Aura Room** card on the right is for. It shows the last six hours of CO₂ history and the other readings from that Aura.
 
@@ -91,6 +93,18 @@ See the little weather strip above the rooms? Here’s the full version of **Aur
 *London, 16.8 °C and raining. I could probably have guessed the last part :) The green numbers under the temperatures are the forecast air quality index.*
 
 For this card, the Hub gets the weather and outdoor air quality from [Aura Link](https://link.aura-aq.com/demo). The full view also shows the Hub’s advice on when to air out the room. These outdoor updates need an internet connection and an Aura Link subscription.
+
+## Is that rain coming our way?
+
+The new **Aura Map** card shows you. You see your home on the map and can watch the rain and wind move around it over the next few hours.
+
+![Aura Map with a band of rain and snow crossing England towards London on the left, and a smaller map of air quality on the right.](assets/aura-map.png)
+
+*London, the night of 31 December, from the real forecast. It’s dry now, but the rain gets there around five in the morning.*
+
+You can also look at air quality, smoke, dust and heat. On **Auto** the card picks whatever matters most right now. Zoom out to see the weather coming from farther away. In its settings, you choose the layers, the values at the top, the scale and whether to see 6, 12 or 24 hours ahead.
+
+The map uses the place you chose in Aura Link, and the Hub passes it on to Home Assistant. The forecast covers the whole world, so your home’s position isn’t sent anywhere to get it. The card needs Hub firmware 0.17.0 or later, an internet connection and an Aura Link subscription.
 
 ## What if I already use MQTT with my Aura?
 
@@ -110,4 +124,4 @@ If something doesn’t work, you can [report a card issue](https://github.com/21
 
 ## License
 
-The code is under [GPL-3.0](LICENSE), like the original Aura AQ firmware. You can use it, change it and share it, and shared versions stay open too. One file adapted from Espressif is under [Apache 2.0](LICENSES/Apache-2.0.txt). The Manrope font has [its own license](custom_components/aura_aq/frontend/fonts/OFL.txt). The Aura name and logo aren’t part of the code license.
+The code is under [GPL-3.0](LICENSE), like the original Aura AQ firmware. You can use it, change it and share it, and shared versions stay open too. One file adapted from Espressif is under [Apache 2.0](LICENSES/Apache-2.0.txt). The Manrope font has [its own license](custom_components/aura_aq/frontend/fonts/OFL.txt). Aura Map uses forecasts from NOAA GFS, contains modified Copernicus Atmosphere Monitoring Service information 2026, and draws its outlines from Natural Earth. The Aura name and logo aren’t part of the code license.

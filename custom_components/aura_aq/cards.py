@@ -20,6 +20,7 @@ class Cards:
         self.root = f"aura-cards/v1/{bridge.pair.identifier}/"
         self.documents = {"home": None, "outdoor": None}
         self.rejections = Counter()
+        self._unconfirmed = set()
         self._watches = []
         self._listeners = {}
         self._pending = None
@@ -40,6 +41,7 @@ class Cards:
     def _receive(self, kind, message):
         if self._closed:
             return
+        self._unconfirmed.discard(kind)
         try:
             document = decode_document(kind, message.payload)
         except InvalidDocument as exc:
@@ -48,6 +50,14 @@ class Cards:
         if document != self.documents[kind]:
             self.documents[kind] = document
             self.changed()
+
+    @callback
+    def reconnected(self):
+        """Notice the retained documents that the broker no longer has.
+
+        A document that the Hub took back while Home Assistant was away leaves no message behind.
+        """
+        self._unconfirmed = set(self.documents)
 
     @callback
     def _registry(self, event):
@@ -66,8 +76,12 @@ class Cards:
             self._send(key)
 
     def _snapshot(self, user):
-        home = self.documents["home"]
         online = self.bridge.connected and self.bridge.verified.is_set()
+        if online:  # by now every retained document has arrived
+            for kind in self._unconfirmed:
+                self.documents[kind] = None
+            self._unconfirmed.clear()
+        home = self.documents["home"]
         registry = er.async_get(self.hass)
         auras = []
         for aura in home["auras"] if home else ():

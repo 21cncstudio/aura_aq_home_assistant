@@ -220,6 +220,8 @@ class Bridge:
         self.connected = connected
         if not connected:
             self._reset()
+        elif self.cards:
+            self.cards.reconnected()
 
     @callback
     def _receive(self, message):

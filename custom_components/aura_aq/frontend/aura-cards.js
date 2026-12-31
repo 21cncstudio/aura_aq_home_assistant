@@ -111,7 +111,10 @@ function polar(radius, angle) {
 }
 
 export function cardLayout(kind, size) {
-  if (kind === "ring") return { columns: 12, minColumns: 8, masonry: 10 };
+  if (kind === "map") return { columns: 12, minColumns: 12, masonry: 12 }; // a half section is too narrow for it
+  if (kind === "ring") return size === "compact"
+    ? { columns: 12, minColumns: 6, masonry: 4 }
+    : { columns: 12, minColumns: 8, masonry: 10 };
   if (kind === "weather") return { columns: 12, minColumns: 8, masonry: size === "full" ? 11 : 3 };
   return size === "full"
     ? { columns: 12, minColumns: 8, masonry: 11 }
@@ -461,11 +464,24 @@ function arc(radius, width, [start, end], stroke) {
   return circle;
 }
 
-function ringGraphic(zones, current, outdoorWeather) {
+// For a Hub that does not send the light of its ring yet.
+// Same rule as the Hub: the worst room lights the ring, a calm one needs an Aura.
+// Outdoor counts for official warnings and at Alert.
+export function ringGlow(zones, current) {
+  const levels = zones.map((zone) => {
+    const level = levelIndex(zone.level);
+    const counts = zone.id === "@outdoor"
+      ? level === 3 || (current.zone === zone.id && current.icon === "warning")
+      : level > 0 || list(zone.aura_ids).length > 0;
+    return counts ? level : -1;
+  });
+  return LEVELS[Math.max(...levels)] ?? null;
+}
+
+function ringGraphic(zones, current, outdoorWeather, glow) {
   const selected = zones.findIndex((zone) => zone.id === current.zone);
   const figure = node("div", "ring-graphic");
   const drawing = svgNode("svg", { viewBox: "0 0 340 340", "aria-hidden": "true" });
-  drawing.append(svgNode("circle", { cx: 170, cy: 170, r: 106, fill: "#0e1215" }));
   figure.append(drawing);
   const shapes = ringGeometry(zones.length);
   const names = [];
@@ -474,7 +490,7 @@ function ringGraphic(zones, current, outdoorWeather) {
     const level = zone.offline === true || zone.no_data === true ? null : zone.level;
     const good = level === "good";
     const missing = levelIndex(level) < 0;
-    const tint = missing ? GRAY : good ? "#80d585" : "#0e1215";
+    const tint = missing ? GRAY : good ? COLORS[0] : "#0e1215";
     const fill = missing ? "#181c21" : good ? "#1b3229" : color(level);
     const isOutdoor = zone.id === "@outdoor";
     const key = isOutdoor
@@ -496,9 +512,8 @@ function ringGraphic(zones, current, outdoorWeather) {
   figure.setAttribute("aria-label", names.join(", "));
   const problem = problemIcons.has(current.icon);
   const center = icon(problem ? "problems/" + current.icon : "aura-symbol",
-    problem ? color(current.level) : "#80d585", "ring-center");
-  if (problem) center.classList.add("problem");
-  figure.style.setProperty("--level", problem ? color(current.level) : "transparent");
+    problem ? color(current.level) : COLORS[0], "ring-center");
+  figure.style.setProperty("--glow", color(glow === undefined ? ringGlow(zones, current) : glow, "transparent"));
   figure.append(center);
   return figure;
 }
@@ -508,23 +523,35 @@ function placeInRing(element, [x, y]) {
   element.style.top = `${y / 3.4}%`;
 }
 
-function renderRing(card, data) {
+function renderRing(card, data, config) {
   const home = data.home;
-  card.append(node("header", "card-header",
-    node("span", "heading", "Home"),
-    node("span", "hub-state", dot(data.online ? color("good") : GRAY),
-      `Hub ${data.online ? "online" : "offline"} · ${data.auras.filter((aura) => aura.hub !== true).length} Aura`)));
+  const full = config.size === "full";
+  const title = node("span", "heading", string(config.name).trim() || "Home");
+  if (full) {
+    card.append(node("header", "card-header", title,
+      node("span", "hub-state", dot(data.online ? color("good") : GRAY),
+        `Hub ${data.online ? "online" : "offline"} · ${data.auras.filter((aura) => aura.hub !== true).length} Aura`)));
+  }
   if (!home) {
     card.append(node("p", "empty", "Waiting for home data"));
     return;
   }
   const current = object(home.current);
   const zones = list(home.zones).filter((zone) => record(zone) && string(zone.id) && zone.id !== "@outdoor").slice(0, 8);
-  zones.push({ id: "@outdoor", name: "Outdoor", level: home.outdoor_level });
+  // The Hub adds Outdoor to its ring only when it has an outdoor source.
+  if (data.outdoor || home.outdoor_level) {
+    zones.push({ id: "@outdoor", name: "Outdoor", level: home.outdoor_level });
+  }
   const weather = data.outdoor?.weather;
-  card.append(ringGraphic(zones, current, weather?.stale === true ? null : weather));
+  card.append(ringGraphic(zones, current, weather?.stale === true ? null : weather, home.glow));
+  if (!full) {
+    const text = node("div", "ring-text", title);
+    if (!data.online) text.append(node("p", "status", "Hub offline"));
+    card.append(text);
+    card = text;
+  }
   const badge = string(current.badge);
-  if (badge) card.append(pill(badge, color(current.level)));
+  if (full && badge) card.append(pill(badge, color(current.level)));
   const headline = string(current.headline);
   const room = string(current.room);
   if (headline) {
@@ -538,6 +565,7 @@ function renderRing(card, data) {
     }
     card.append(title);
   }
+  if (!full) return;
   if (string(current.action)) card.append(node("p", "action", current.action));
   const rest = list(current.rest).filter((line) => string(line?.text)).slice(0, 3);
   if (rest.length) card.append(node("ul", "events", ...rest.map((line) =>
@@ -555,9 +583,11 @@ const pollutants = [
 const AIR_BANDS = ["#3fa37a", "#8fd68f", "#e8c468", "#f2a65a", "#f06a6a", "#b5485a"];
 
 function weatherMark(code, day, className = "") {
-  const key = weatherIcon(code, day);
-  const tint = key === "sun" ? color("caution") : key === "no-data" ? GRAY : "#a9c7e8";
-  return icon("weather/" + key, tint, className);
+  // The weather card shows the approved coloured pictures; the ring keeps one tone.
+  const element = node("span", "icon picture " + className);
+  element.setAttribute("aria-hidden", "true");
+  element.style.backgroundImage = `url("${assetUrl("icons/weather-color/" + weatherIcon(code, day) + ".svg")}")`;
+  return element;
 }
 
 function degrees(value, unit, decimals = 0) {
@@ -900,16 +930,18 @@ function renderRoom(card, data, hass, config, aura, points, direct) {
   }
 }
 
-const labels = { ring: "Aura Ring", weather: "Aura Weather", room: "Aura Room" };
+const labels = { ring: "Aura Ring", weather: "Aura Weather", map: "Aura Map", room: "Aura Room" };
 const sizeSelector = {
   name: "size", default: "compact",
   selector: { select: { mode: "dropdown", options: [
     { value: "compact", label: "Compact" }, { value: "full", label: "Full" },
   ] } },
 };
+const nameSelector = { name: "name", selector: { text: {} } };
 let editorFeed;
 
 class AuraCard extends (globalThis.HTMLElement ?? class {}) {
+  defaultSize = "compact";
   config = { size: "compact" };
   stream = { status: "loading", data: null };
   mode = "hours";
@@ -943,7 +975,7 @@ class AuraCard extends (globalThis.HTMLElement ?? class {}) {
     if (config.size !== undefined && !["compact", "full"].includes(config.size)) {
       throw new Error("Choose Compact or Full for the card size.");
     }
-    this.config = { ...config, size: config.size ?? "compact" };
+    this.config = { ...config, size: config.size ?? this.defaultSize };
     if (this.isConnected) this.refresh();
   }
 
@@ -1044,7 +1076,7 @@ class AuraCard extends (globalThis.HTMLElement ?? class {}) {
     card.removeAttribute("data-level");
     card.style.removeProperty("--level");
     card.replaceChildren();
-    this.setMoreInfo(card, aura);
+    this.setTap(card, this.kind === "ring" ? this.ringTap() : this.moreInfoTap(aura));
     if (!data) {
       const message = {
         loading: "Loading Aura data…",
@@ -1073,11 +1105,11 @@ class AuraCard extends (globalThis.HTMLElement ?? class {}) {
       showStatus("Hub offline · last data");
     }
     if (this.kind === "ring") {
-      renderRing(display, data);
-    } else if (this.kind === "weather") {
-      if (!data.outdoor) {
-        display.append(node("div", "empty-state", node("div", "heading", "Outdoor"),
-          node("p", "empty", "No outdoor data")));
+      renderRing(display, data, this.config);
+    } else if (this.kind === "weather" || this.kind === "map") {
+      if (!data.outdoor || this.kind === "map") {
+        display.append(node("div", "empty-state", node("div", "heading", this.kind === "map" ? labels.map : "Outdoor"),
+          node("p", "empty", data.outdoor ? "Update your Hub to see the map." : "No weather from Aura AQ Link.")));
       } else if (full) {
         renderFullWeather(display, data.outdoor, this.mode, (mode) => {
           if (this.mode !== mode) {
@@ -1102,10 +1134,25 @@ class AuraCard extends (globalThis.HTMLElement ?? class {}) {
     if (focused) card.querySelector(`[data-forecast="${focused}"]`)?.focus({ preventScroll: true });
   }
 
-  setMoreInfo(card, aura) {
-    const id = metricEntityId(aura, "co2");
-    card.classList.toggle("clickable", Boolean(id));
-    if (!id) {
+  moreInfoTap(aura) {
+    const entityId = metricEntityId(aura, "co2");
+    return entityId && (() => this.fire("hass-more-info", { entityId }));
+  }
+
+  ringTap() {
+    // Home Assistant runs the action chosen in the card editor.
+    const action = string(this.config.tap_action?.action);
+    return action && action !== "none"
+      && (() => this.fire("hass-action", { config: this.config, action: "tap" }));
+  }
+
+  fire(type, detail) {
+    this.dispatchEvent(new CustomEvent(type, { detail, bubbles: true, composed: true }));
+  }
+
+  setTap(card, open) {
+    card.classList.toggle("clickable", Boolean(open));
+    if (!open) {
       card.removeAttribute("role");
       card.removeAttribute("tabindex");
       card.onclick = null;
@@ -1114,9 +1161,6 @@ class AuraCard extends (globalThis.HTMLElement ?? class {}) {
     }
     card.setAttribute("role", "button");
     card.tabIndex = 0;
-    const open = () => this.dispatchEvent(new CustomEvent("hass-more-info", {
-      detail: { entityId: id }, bubbles: true, composed: true,
-    }));
     card.onclick = open;
     card.onkeydown = (event) => {
       if (event.key !== "Enter" && event.key !== " ") return;
@@ -1128,8 +1172,21 @@ class AuraCard extends (globalThis.HTMLElement ?? class {}) {
 
 export class AuraRingCard extends AuraCard {
   kind = "ring";
-  static getStubConfig() { return {}; }
-  static getConfigForm() { return { schema: [] }; }
+  defaultSize = "full"; // Rings added before this setting existed keep their look.
+  static getStubConfig() { return { size: "full" }; }
+  static getConfigForm() {
+    return {
+      schema: [
+        { ...sizeSelector, default: "full" },
+        nameSelector,
+        // The ring has no entity, so actions that need one are left out.
+        { name: "tap_action", selector: { ui_action: {
+          actions: ["navigate", "url", "perform-action", "none"], default_action: "none",
+        } } },
+      ],
+      computeLabel: (field) => ({ size: "Size", name: "Name (optional)", tap_action: "Tap behavior" })[field.name],
+    };
+  }
 }
 
 export class AuraWeatherCard extends AuraCard {
@@ -1162,10 +1219,92 @@ export class AuraRoomCard extends AuraCard {
       schema: [
         { name: "aura", selector: { select: { mode: "dropdown", custom_value: options.length === 0, options } } },
         sizeSelector,
-        { name: "name", selector: { text: {} } },
+        nameSelector,
       ],
       computeLabel: (field) => ({ aura: "Aura", name: "Name (optional)", size: "Size" })[field.name],
     };
+  }
+}
+
+const options = (...rows) => rows.map(([value, label]) => ({ value, label }));
+const layerOptions = options(["rain", "Rain"], ["air", "Air"], ["smoke", "Smoke"], ["dust", "Dust"], ["heat", "Heat"]);
+const choice = (name, first, ...rows) => ({
+  name, default: first[0], selector: { select: { mode: "dropdown", options: options(first, ...rows) } },
+});
+
+export class AuraMapCard extends AuraCard {
+  kind = "map";
+  // The settings window shows what is written here, so a new card starts with everything it uses.
+  static getStubConfig() {
+    return { layers: ["rain", "air", "smoke", "dust", "heat"], start_layer: "auto", values: ["wind", "humidity", "pressure", "air"],
+      hours: "6", wind: "calm", start_scale: "normal", hide_controls: true };
+  }
+  static getConfigForm() {
+    return {
+      schema: [
+        nameSelector,
+        { name: "layers", selector: { select: { mode: "list", multiple: true, options: layerOptions } } },
+        { name: "start_layer", default: "auto", selector: { select: { mode: "dropdown",
+          options: [{ value: "auto", label: "Auto" }, ...layerOptions] } } },
+        { name: "values", selector: { select: { mode: "list", multiple: true, options: options(["wind", "Wind"],
+          ["humidity", "Humidity"], ["pressure", "Pressure"], ["air", "Air quality"], ["pm25", "PM2.5"]) } } },
+        choice("hours", ["6", "6 hours"], ["12", "12 hours"], ["24", "24 hours"], ["off", "Off"]),
+        choice("wind", ["calm", "Calm"], ["normal", "Normal"], ["off", "Off"]),
+        choice("start_scale", ["normal", "Normal"], ["near", "Near"], ["wide", "Wide"], ["widest", "Widest"]),
+        { name: "hide_controls", default: true, selector: { boolean: {} } },
+      ],
+      computeLabel: (field) => ({ name: "Name (optional)", layers: "Layers", start_layer: "Start layer",
+        values: "Values at the top (up to 4)", hours: "Forecast", wind: "Wind", start_scale: "Start scale",
+        hide_controls: "Hide controls when idle" })[field.name],
+    };
+  }
+
+  connectedCallback() {
+    super.connectedCallback();
+    this.map?.connect();
+  }
+
+  disconnectedCallback() {
+    this.map?.disconnect();
+    super.disconnectedCallback();
+  }
+
+  render() {
+    const { data, status } = this.stream;
+    // Without the Link subscription there is no weather and no place. An older Hub sends only the weather.
+    if (!finite(data?.outdoor?.latitude) || !finite(data.outdoor.longitude) || !this.homeAssistant) {
+      this.map?.disconnect();
+      this.map = undefined;
+      super.render();
+      return;
+    }
+    if (!this.map) {
+      this.openMap();
+      return;
+    }
+    const notice = { disconnected: "Home Assistant offline · last data", invalid: "Aura data unavailable · last data" }[status]
+      ?? (data.online ? "" : "Hub offline · last data");
+    this.map.update({ config: this.config, outdoor: data.outdoor, hass: this.homeAssistant, notice });
+  }
+
+  // The map code is only loaded on dashboards that have a map.
+  async openMap() {
+    if (this.opening) return;
+    this.opening = true;
+    try {
+      const { AuraMap } = await import(assetUrl("aura-map.js"));
+      const map = new AuraMap({ assetUrl, node, icon, weatherIcon, formatNumber, compass, color, updated });
+      this.surface.className = "card map-card";
+      this.surface.setAttribute("aria-label", labels.map);
+      this.surface.replaceChildren(map.root);
+      this.map = map;
+      if (this.isConnected) map.connect();
+      this.render();
+    } catch (error) {
+      console.error("Aura Map could not start", error);
+    } finally {
+      this.opening = false;
+    }
   }
 }
 
@@ -1179,6 +1318,7 @@ function registerCards() {
   const cards = [
     ["aura-ring-card", AuraRingCard, labels.ring, "See room and outdoor conditions in one ring."],
     ["aura-weather-card", AuraWeatherCard, labels.weather, "See outdoor weather, air quality and the forecast."],
+    ["aura-map-card", AuraMapCard, labels.map, "See rain, wind, smoke, dust and heat around your home."],
     ["aura-room-card", AuraRoomCard, labels.room, "See one Aura’s readings and six hours of CO₂ history."],
   ];
   for (const [type, element, name, description] of cards) {

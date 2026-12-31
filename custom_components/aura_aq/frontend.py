@@ -12,7 +12,7 @@ if TYPE_CHECKING:
 STATIC_PATH = "/aura_aq_cards"
 ASSETS = Path(__file__).with_name("frontend")
 # Bump this when any of the shipped card assets change.
-MODULE_URL = f"{STATIC_PATH}/aura-cards.js?v=6"
+MODULE_URL = f"{STATIC_PATH}/aura-cards.js?v=11"
 _REGISTRATION = "aura_aq_cards_frontend"
 
 
